@@ -3,6 +3,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
+  AppState,
+  Image,
   ScrollView,
   Share,
   StatusBar,
@@ -11,8 +13,15 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import VerseShareStudio from "../../components/VerseShareStudio";
 import { AppColors } from "../../constants/theme";
+import {
+  HERO_BACKGROUNDS,
+  BANNER_IMAGES,
+  getDailyHeroBackground,
+  BackgroundImageItem,
+} from "../../constants/backgroundImages";
 import { useDatabase } from "../../src/db";
 import { useTheme } from "../../src/contexts/ThemeContext";
 import {
@@ -29,7 +38,7 @@ import {
   getProgress,
 } from "../../src/db/userDb";
 import { READING_PLANS } from "../../constants/readingPlans";
-import { getStreak } from "../../src/utils/streak";
+import { getStreak, ReadingStreak } from "../../src/utils/streak";
 
 function getGreeting(): string {
   const hour = new Date().getHours();
@@ -53,13 +62,13 @@ export default function HomeScreen() {
   const db = useDatabase();
   const router = useRouter();
   const { colors, isDark } = useTheme();
-  const styles = makeStyles(colors);
+  const styles = makeStyles(colors, isDark);
 
   const userDb = useUserDatabase();
   const [dailyVerse, setDailyVerse] = useState<DailyVerseResult | null>(null);
   const [suggestedBooks, setSuggestedBooks] = useState<Book[]>([]);
   const [lastRead, setLastRead] = useState<{ bookId: number; bookName: string; chapter: number } | null>(null);
-  const [streak, setStreak] = useState(0);
+  const [streak, setStreak] = useState<ReadingStreak | null>(null);
   const [activePlan, setActivePlan] = useState<{
     id: string;
     name: string;
@@ -75,6 +84,14 @@ export default function HomeScreen() {
 
   const [shareStudioVisible, setShareStudioVisible] = useState(false);
   const [toast, setToast] = useState("");
+  const [heroBgIndex, setHeroBgIndex] = useState(() => {
+    const defaultBg = getDailyHeroBackground();
+    return HERO_BACKGROUNDS.findIndex((b) => b.id === defaultBg.id);
+  });
+  const currentHeroBg = HERO_BACKGROUNDS[heroBgIndex >= 0 ? heroBgIndex : 0];
+  const cycleHeroBg = () => {
+    setHeroBgIndex((prev) => (prev + 1) % HERO_BACKGROUNDS.length);
+  };
   const greeting = getGreeting();
 
   useEffect(() => {
@@ -90,9 +107,36 @@ export default function HomeScreen() {
   useFocusEffect(
     useCallback(() => {
       AsyncStorage.getItem("last_read").then((v) => v && setLastRead(JSON.parse(v)));
-      getStreak().then(setStreak);
       loadActivePlan();
     }, [userDb])
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      let timer: ReturnType<typeof setTimeout>;
+      const refresh = () => {
+        clearTimeout(timer);
+        const now = new Date();
+        getStreak(now).then((value) => {
+          if (active) setStreak(value);
+        }).catch(() => {
+          if (active) setStreak(null);
+        });
+        const midnight = new Date(now);
+        midnight.setHours(24, 0, 0, 0);
+        timer = setTimeout(refresh, midnight.getTime() - now.getTime());
+      };
+      refresh();
+      const subscription = AppState.addEventListener("change", (state) => {
+        if (state === "active") refresh();
+      });
+      return () => {
+        active = false;
+        clearTimeout(timer);
+        subscription.remove();
+      };
+    }, [])
   );
 
   const loadActivePlan = async () => {
@@ -194,11 +238,6 @@ export default function HomeScreen() {
           <View style={{ flex: 1 }}>
             <View style={styles.greetingRow}>
               <Text style={styles.greeting}>{greeting}</Text>
-              {streak > 0 && (
-                <View style={styles.streakBadge}>
-                  <Text style={styles.streakText}>🔥 {streak}</Text>
-                </View>
-              )}
             </View>
             <Text style={styles.tagline}>What will you read today?</Text>
           </View>
@@ -218,6 +257,20 @@ export default function HomeScreen() {
           </View>
         </View>
 
+        {streak && (
+          <View style={styles.streakBadge}>
+            <Ionicons name={streak.completedToday ? "checkmark-circle" : "flame-outline"} size={18} color={colors.text} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.streakText}>
+                Reading streak · {streak.count} {streak.count === 1 ? "day" : "days"}
+              </Text>
+              <Text style={styles.tagline}>
+                {streak.completedToday ? "Today’s reading complete" : "Mark a reading complete to count today."}
+              </Text>
+            </View>
+          </View>
+        )}
+
         {/* Resume Reading */}
         {lastRead && (
           <TouchableOpacity
@@ -232,87 +285,112 @@ export default function HomeScreen() {
           </TouchableOpacity>
         )}
 
-        {/* Curated Verse of the Day Card */}
+        {/* Curated Verse of the Day Hero Banner with Scenery */}
         {dailyVerse && (
           <View style={styles.dailyCard}>
-            {/* Top Badge & Date */}
-            <View style={styles.dailyHeader}>
-              <View style={styles.dailyBadge}>
-                <Ionicons name="sunny" size={12} color="#FF6B35" />
-                <Text style={styles.dailyBadgeText}>Verse of the Day</Text>
+            {/* Scenery Photo Background */}
+            <Image
+              source={currentHeroBg.source}
+              style={StyleSheet.absoluteFillObject}
+              resizeMode="cover"
+            />
+            {/* Atmospheric Gradient Scrim Overlay */}
+            <LinearGradient
+              colors={currentHeroBg.overlayGradient}
+              style={StyleSheet.absoluteFillObject}
+            />
+
+            <View style={styles.dailyCardContent}>
+              {/* Top Badge, Date & Compact Scenery Switcher */}
+              <View style={styles.dailyHeader}>
+                <View style={styles.dailyBadge}>
+                  <Ionicons name="sunny" size={12} color="#FFB088" />
+                  <Text style={styles.dailyBadgeText}>Verse of the Day</Text>
+                </View>
+
+                <View style={styles.dailyHeaderRight}>
+                  <Text style={styles.dailyDate}>
+                    {new Date().toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.sceneryBtn}
+                    onPress={cycleHeroBg}
+                    activeOpacity={0.7}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Ionicons name="images-outline" size={14} color="#FFFFFF" />
+                  </TouchableOpacity>
+                </View>
               </View>
-              <Text style={styles.dailyDate}>
-                {new Date().toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+
+              {/* Scripture Verse */}
+              <Text style={styles.dailyVerse}>"{dailyVerse.text}"</Text>
+              <Text style={[styles.dailyRef, { color: currentHeroBg.accentColor }]}>
+                {dailyVerse.book_name} {dailyVerse.chapter}:{dailyVerse.verse}
               </Text>
-            </View>
 
-            {/* Scripture Verse */}
-            <Text style={styles.dailyVerse}>"{dailyVerse.text}"</Text>
-            <Text style={styles.dailyRef}>
-              {dailyVerse.book_name} {dailyVerse.chapter}:{dailyVerse.verse}
-            </Text>
-
-            {/* Concise Daily Reflection */}
-            {dailyVerse.devotional?.reflection ? (
-              <View style={styles.reflectionBox}>
-                <View style={styles.reflectionHeader}>
-                  <Ionicons name="bulb-outline" size={13} color="#FF6B35" />
-                  <Text style={styles.reflectionLabel}>DAILY THOUGHT</Text>
+              {/* Concise Daily Reflection (Frosted Glass Container) */}
+              {dailyVerse.devotional?.reflection ? (
+                <View style={styles.reflectionBox}>
+                  <View style={styles.reflectionHeader}>
+                    <Ionicons name="bulb-outline" size={13} color="#FFB088" />
+                    <Text style={styles.reflectionLabel}>DAILY THOUGHT</Text>
+                  </View>
+                  <Text style={styles.reflectionText}>
+                    {dailyVerse.devotional.reflection}
+                  </Text>
                 </View>
-                <Text style={styles.reflectionText}>
-                  {dailyVerse.devotional.reflection}
-                </Text>
+              ) : null}
+
+              {/* Clean 4-Button Action Bar */}
+              <View style={styles.actionRow}>
+                {/* Studio Card */}
+                <TouchableOpacity
+                  style={styles.actionBtn}
+                  onPress={() => setShareStudioVisible(true)}
+                >
+                  <View style={styles.actionIcon}>
+                    <Ionicons name="sparkles-outline" size={16} color="#FFA07A" />
+                  </View>
+                  <Text style={styles.actionLabel}>Card</Text>
+                </TouchableOpacity>
+
+                {/* Bookmark */}
+                <TouchableOpacity style={styles.actionBtn} onPress={bookmarkVOTD}>
+                  <View style={styles.actionIcon}>
+                    <Ionicons name="bookmark-outline" size={16} color="#6EE7B7" />
+                  </View>
+                  <Text style={styles.actionLabel}>Save</Text>
+                </TouchableOpacity>
+
+                {/* Share */}
+                <TouchableOpacity style={styles.actionBtn} onPress={shareVOTD}>
+                  <View style={styles.actionIcon}>
+                    <Ionicons name="share-outline" size={16} color="#7DD3FC" />
+                  </View>
+                  <Text style={styles.actionLabel}>Share</Text>
+                </TouchableOpacity>
+
+                {/* Read Chapter */}
+                <TouchableOpacity
+                  style={styles.actionBtn}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/reader/[bookId]/[chapter]",
+                      params: {
+                        bookId: dailyVerse.book_id.toString(),
+                        chapter: dailyVerse.chapter.toString(),
+                        verse: dailyVerse.verse.toString(),
+                      },
+                    })
+                  }
+                >
+                  <View style={styles.actionIcon}>
+                    <Ionicons name="arrow-forward" size={16} color="#C4B5FD" />
+                  </View>
+                  <Text style={styles.actionLabel}>Read</Text>
+                </TouchableOpacity>
               </View>
-            ) : null}
-
-            {/* Clean, Simple 4-Button Action Bar */}
-            <View style={styles.actionRow}>
-              {/* Studio Card */}
-              <TouchableOpacity
-                style={styles.actionBtn}
-                onPress={() => setShareStudioVisible(true)}
-              >
-                <View style={[styles.actionIcon, { backgroundColor: "#FF6B3518" }]}>
-                  <Ionicons name="sparkles-outline" size={16} color="#FF6B35" />
-                </View>
-                <Text style={styles.actionLabel}>Card</Text>
-              </TouchableOpacity>
-
-              {/* Bookmark */}
-              <TouchableOpacity style={styles.actionBtn} onPress={bookmarkVOTD}>
-                <View style={[styles.actionIcon, { backgroundColor: "#06D6A018" }]}>
-                  <Ionicons name="bookmark-outline" size={16} color="#06D6A0" />
-                </View>
-                <Text style={styles.actionLabel}>Save</Text>
-              </TouchableOpacity>
-
-              {/* Share */}
-              <TouchableOpacity style={styles.actionBtn} onPress={shareVOTD}>
-                <View style={[styles.actionIcon, { backgroundColor: "#38BDF818" }]}>
-                  <Ionicons name="share-outline" size={16} color="#38BDF8" />
-                </View>
-                <Text style={styles.actionLabel}>Share</Text>
-              </TouchableOpacity>
-
-              {/* Read Chapter */}
-              <TouchableOpacity
-                style={styles.actionBtn}
-                onPress={() =>
-                  router.push({
-                    pathname: "/reader/[bookId]/[chapter]",
-                    params: {
-                      bookId: dailyVerse.book_id.toString(),
-                      chapter: dailyVerse.chapter.toString(),
-                      verse: dailyVerse.verse.toString(),
-                    },
-                  })
-                }
-              >
-                <View style={[styles.actionIcon, { backgroundColor: "#7C3AED18" }]}>
-                  <Ionicons name="arrow-forward" size={16} color="#7C3AED" />
-                </View>
-                <Text style={styles.actionLabel}>Read</Text>
-              </TouchableOpacity>
             </View>
           </View>
         )}
@@ -354,14 +432,35 @@ export default function HomeScreen() {
         ) : (
           <TouchableOpacity
             style={styles.planNudge}
-            onPress={() => router.push("/library" as any)}
+            activeOpacity={0.88}
+            onPress={() =>
+              router.push({
+                pathname: "/library",
+                params: { tab: "plans" },
+              })
+            }
           >
-            <Ionicons name="calendar-outline" size={20} color="#7C3AED" />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.planNudgeTitle}>Start a reading plan</Text>
-              <Text style={styles.planNudgeSub}>Stay consistent with guided daily readings</Text>
+            <Image
+              source={BANNER_IMAGES.readingPlan}
+              style={StyleSheet.absoluteFillObject}
+              resizeMode="cover"
+            />
+            <LinearGradient
+              colors={["rgba(25, 15, 40, 0.45)", "rgba(15, 8, 30, 0.88)"]}
+              style={StyleSheet.absoluteFillObject}
+            />
+            <View style={styles.planNudgeContent}>
+              <View style={styles.planNudgeIconBox}>
+                <Ionicons name="calendar-outline" size={20} color="#E9D5FF" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.planNudgeTitle}>Start a reading plan</Text>
+                <Text style={styles.planNudgeSub}>Stay consistent with guided daily readings</Text>
+              </View>
+              <View style={styles.bannerChevronBox}>
+                <Ionicons name="chevron-forward" size={16} color="#E9D5FF" />
+              </View>
             </View>
-            <Ionicons name="chevron-forward" size={16} color="#7C3AED" />
           </TouchableOpacity>
         )}
 
@@ -384,46 +483,34 @@ export default function HomeScreen() {
         {/* Session CTA */}
         <TouchableOpacity
           style={styles.sermonBanner}
+          activeOpacity={0.88}
           onPress={() => router.push("/session")}
         >
-          <View>
-            <Text style={styles.sermonTitle}>📝 In a sermon right now?</Text>
-            <Text style={styles.sermonSub}>Open session mode — record notes & scriptures fast</Text>
+          <Image
+            source={BANNER_IMAGES.sermon}
+            style={StyleSheet.absoluteFillObject}
+            resizeMode="cover"
+          />
+          <LinearGradient
+            colors={["rgba(20, 10, 40, 0.45)", "rgba(10, 5, 24, 0.9)"]}
+            style={StyleSheet.absoluteFillObject}
+          />
+          <View style={styles.sermonContent}>
+            <View style={styles.sermonIconBox}>
+              <Ionicons name="create-outline" size={22} color="#DDD6FE" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <View style={styles.sermonHeaderRow}>
+                <Text style={styles.sermonBadge}>LIVE DEVOTION</Text>
+              </View>
+              <Text style={styles.sermonTitle}>In a sermon right now?</Text>
+              <Text style={styles.sermonSub}>Open session mode — record notes & scriptures fast</Text>
+            </View>
+            <View style={styles.bannerChevronBox}>
+              <Ionicons name="chevron-forward" size={18} color="#DDD6FE" />
+            </View>
           </View>
-          <Ionicons name="chevron-forward" size={20} color="#7C3AED" />
         </TouchableOpacity>
-
-        {/* Reading Plans */}
-        <View style={[styles.section, { marginTop: 24 }]}>
-          <Text style={styles.sectionTitle}>Reading Plans</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            {[
-              { id: "bible-365", icon: "📖", name: "Bible in 1 Year", color: "#FF6B35" },
-              { id: "nt-90", icon: "✝️", name: "NT in 90 Days", color: "#3B82F6" },
-              { id: "gospels-30", icon: "👑", name: "Gospels in 30 Days", color: "#EC4899" },
-              { id: "epistles-30", icon: "📜", name: "Epistles in 30 Days", color: "#8B5CF6" },
-              { id: "psalms-30", icon: "🎵", name: "Psalms in 30 Days", color: "#7C3AED" },
-              { id: "proverbs-31", icon: "💡", name: "Proverbs in 31 Days", color: "#F59E0B" },
-              { id: "peace-7", icon: "🕊️", name: "Peace & Anxiety", color: "#06D6A0" },
-              { id: "faith-14", icon: "🛡️", name: "Faith & Victory", color: "#10B981" },
-              { id: "beginners-7", icon: "🌱", name: "Beginners Week", color: "#14B8A6" },
-            ].map((plan) => (
-              <TouchableOpacity
-                key={plan.id}
-                style={[styles.planCard, { borderColor: plan.color + "44" }]}
-                onPress={() =>
-                  router.push({
-                    pathname: "/plan/[planId]",
-                    params: { planId: plan.id },
-                  })
-                }
-              >
-                <Text style={styles.planIcon}>{plan.icon}</Text>
-                <Text style={styles.planName}>{plan.name}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
       </ScrollView>
 
       {/* Verse Card Studio Modal */}
@@ -443,7 +530,7 @@ export default function HomeScreen() {
   );
 }
 
-function makeStyles(c: AppColors) {
+function makeStyles(c: AppColors, isDark: boolean) {
   return StyleSheet.create({
     container: { flex: 1, backgroundColor: c.background },
     scroll: { paddingBottom: 60 },
@@ -458,14 +545,17 @@ function makeStyles(c: AppColors) {
     greetingRow: { flexDirection: "row", alignItems: "center", gap: 8 },
     greeting: { fontFamily: "Syne-Bold", fontSize: 24, color: c.text },
     streakBadge: {
-      backgroundColor: "#FF6B3518",
-      paddingHorizontal: 8,
-      paddingVertical: 3,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      backgroundColor: c.surface,
+      padding: 12,
       borderRadius: 12,
       borderWidth: 1,
-      borderColor: "#FF6B3533",
+      borderColor: c.border,
+      marginBottom: 12,
     },
-    streakText: { fontFamily: "Syne-Bold", fontSize: 12, color: "#FF6B35" },
+    streakText: { fontFamily: "DMSans-Medium", fontSize: 14, color: c.text },
     tagline: { fontFamily: "DMSans-Regular", fontSize: 13, color: c.muted, marginTop: 2 },
     headerActions: { flexDirection: "row", gap: 8 },
     headerBtn: {
@@ -496,70 +586,140 @@ function makeStyles(c: AppColors) {
     },
     resumeText: { flex: 1, fontFamily: "DMSans-Medium", fontSize: 14, color: c.text },
 
-    // Curated Daily verse
+    // Curated Daily verse Hero Banner
     dailyCard: {
       marginHorizontal: 24,
-      backgroundColor: c.surface,
-      borderRadius: 20,
-      padding: 22,
+      backgroundColor: "#18181B",
+      borderRadius: 24,
+      overflow: "hidden",
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: isDark ? "rgba(255, 255, 255, 0.14)" : "rgba(0, 0, 0, 0.08)",
       marginBottom: 28,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 10 },
+      shadowOpacity: isDark ? 0.45 : 0.16,
+      shadowRadius: 18,
+      elevation: 8,
+    },
+    dailyCardContent: {
+      padding: 22,
     },
     dailyHeader: {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
-      marginBottom: 14,
+      marginBottom: 16,
     },
     dailyBadge: {
       flexDirection: "row",
       alignItems: "center",
-      backgroundColor: "#FF6B3518",
-      paddingHorizontal: 8,
-      paddingVertical: 3,
-      borderRadius: 8,
-      gap: 4,
+      backgroundColor: "rgba(255, 107, 53, 0.28)",
+      paddingHorizontal: 10,
+      paddingVertical: 4.5,
+      borderRadius: 20,
+      gap: 5,
+      borderWidth: 1,
+      borderColor: "rgba(255, 107, 53, 0.45)",
     },
-    dailyBadgeText: { fontFamily: "Syne-Bold", fontSize: 10, color: "#FF6B35", letterSpacing: 0.5 },
-    dailyDate: { fontFamily: "DMSans-Medium", fontSize: 11, color: c.muted },
+    dailyBadgeText: {
+      fontFamily: "Syne-Bold",
+      fontSize: 10.5,
+      color: "#FFB088",
+      letterSpacing: 0.6,
+    },
+    dailyHeaderRight: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+    },
+    sceneryBtn: {
+      width: 30,
+      height: 30,
+      borderRadius: 9,
+      backgroundColor: "rgba(255, 255, 255, 0.18)",
+      justifyContent: "center",
+      alignItems: "center",
+      borderWidth: 1,
+      borderColor: "rgba(255, 255, 255, 0.25)",
+    },
+    dailyDate: {
+      fontFamily: "DMSans-Medium",
+      fontSize: 12,
+      color: "rgba(255, 255, 255, 0.85)",
+    },
     dailyVerse: {
       fontFamily: "Lora-Regular",
-      fontSize: 16,
-      color: c.text,
-      lineHeight: 26,
-      marginBottom: 8,
+      fontSize: 16.5,
+      color: "#FFFFFF",
+      lineHeight: 27,
+      marginBottom: 10,
+      textShadowColor: "rgba(0, 0, 0, 0.5)",
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 3,
     },
-    dailyRef: { fontFamily: "Syne-Bold", fontSize: 13, color: "#FF6B35", marginBottom: 14 },
+    dailyRef: {
+      fontFamily: "Syne-Bold",
+      fontSize: 13.5,
+      marginBottom: 16,
+      textShadowColor: "rgba(0, 0, 0, 0.4)",
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 2,
+    },
 
     reflectionBox: {
-      backgroundColor: c.background,
-      borderRadius: 12,
-      padding: 12,
-      marginBottom: 16,
+      backgroundColor: "rgba(255, 255, 255, 0.13)",
+      borderRadius: 14,
+      padding: 13,
+      marginBottom: 18,
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: "rgba(255, 255, 255, 0.18)",
     },
-    reflectionHeader: { flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 4 },
-    reflectionLabel: { fontFamily: "Syne-Bold", fontSize: 9, color: "#FF6B35", letterSpacing: 0.5 },
-    reflectionText: { fontFamily: "DMSans-Regular", fontSize: 12, color: c.muted, lineHeight: 18 },
+    reflectionHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      marginBottom: 4,
+    },
+    reflectionLabel: {
+      fontFamily: "Syne-Bold",
+      fontSize: 9.5,
+      color: "#FFB088",
+      letterSpacing: 0.6,
+    },
+    reflectionText: {
+      fontFamily: "DMSans-Regular",
+      fontSize: 12.5,
+      color: "rgba(255, 255, 255, 0.92)",
+      lineHeight: 18.5,
+    },
 
     actionRow: {
       flexDirection: "row",
       justifyContent: "space-between",
-      paddingTop: 8,
+      paddingTop: 12,
       borderTopWidth: 1,
-      borderTopColor: c.border + "66",
+      borderTopColor: "rgba(255, 255, 255, 0.15)",
     },
-    actionBtn: { alignItems: "center", gap: 4, flex: 1 },
+    actionBtn: {
+      alignItems: "center",
+      gap: 4,
+      flex: 1,
+    },
     actionIcon: {
-      width: 36,
-      height: 36,
-      borderRadius: 10,
+      width: 38,
+      height: 38,
+      borderRadius: 12,
+      backgroundColor: "rgba(255, 255, 255, 0.14)",
+      borderWidth: 1,
+      borderColor: "rgba(255, 255, 255, 0.18)",
       justifyContent: "center",
       alignItems: "center",
     },
-    actionLabel: { fontFamily: "DMSans-Medium", fontSize: 11, color: c.muted },
+    actionLabel: {
+      fontFamily: "DMSans-Medium",
+      fontSize: 11,
+      color: "rgba(255, 255, 255, 0.9)",
+    },
 
     // Plan progress / nudge
     section: { paddingHorizontal: 24, marginBottom: 28 },
@@ -582,17 +742,46 @@ function makeStyles(c: AppColors) {
     planNudge: {
       marginHorizontal: 24,
       marginBottom: 28,
-      backgroundColor: "#7C3AED11",
-      borderRadius: 16,
-      padding: 16,
+      borderRadius: 18,
+      overflow: "hidden",
+      borderWidth: 1,
+      borderColor: "rgba(168, 85, 247, 0.35)",
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.18,
+      shadowRadius: 10,
+      elevation: 4,
+    },
+    planNudgeContent: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 12,
-      borderWidth: 1,
-      borderColor: "#7C3AED33",
+      padding: 16,
+      gap: 13,
     },
-    planNudgeTitle: { fontFamily: "Syne-Bold", fontSize: 14, color: c.text },
-    planNudgeSub: { fontFamily: "DMSans-Regular", fontSize: 12, color: c.muted, marginTop: 2 },
+    planNudgeIconBox: {
+      width: 42,
+      height: 42,
+      borderRadius: 12,
+      backgroundColor: "rgba(255, 255, 255, 0.16)",
+      borderWidth: 1,
+      borderColor: "rgba(255, 255, 255, 0.22)",
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    planNudgeTitle: {
+      fontFamily: "Syne-Bold",
+      fontSize: 14.5,
+      color: "#FFFFFF",
+      textShadowColor: "rgba(0, 0, 0, 0.5)",
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 3,
+    },
+    planNudgeSub: {
+      fontFamily: "DMSans-Regular",
+      fontSize: 12,
+      color: "rgba(255, 255, 255, 0.85)",
+      marginTop: 2,
+    },
 
     bookChip: {
       backgroundColor: c.surface,
@@ -608,30 +797,68 @@ function makeStyles(c: AppColors) {
     sermonBanner: {
       marginHorizontal: 24,
       marginBottom: 28,
-      backgroundColor: "#7C3AED18",
-      borderRadius: 16,
+      borderRadius: 18,
+      overflow: "hidden",
+      borderWidth: 1,
+      borderColor: "rgba(168, 85, 247, 0.4)",
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.22,
+      shadowRadius: 12,
+      elevation: 5,
+    },
+    sermonContent: {
       padding: 18,
       flexDirection: "row",
-      justifyContent: "space-between",
+      alignItems: "center",
+      gap: 14,
+    },
+    sermonIconBox: {
+      width: 44,
+      height: 44,
+      borderRadius: 13,
+      backgroundColor: "rgba(255, 255, 255, 0.16)",
+      borderWidth: 1,
+      borderColor: "rgba(255, 255, 255, 0.25)",
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    sermonHeaderRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginBottom: 3,
+    },
+    sermonBadge: {
+      fontFamily: "Syne-Bold",
+      fontSize: 9.5,
+      color: "#DDD6FE",
+      letterSpacing: 0.7,
+    },
+    sermonTitle: {
+      fontFamily: "Syne-Bold",
+      fontSize: 15,
+      color: "#FFFFFF",
+      marginBottom: 2,
+      textShadowColor: "rgba(0, 0, 0, 0.5)",
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 3,
+    },
+    sermonSub: {
+      fontFamily: "DMSans-Regular",
+      fontSize: 12,
+      color: "rgba(255, 255, 255, 0.85)",
+      lineHeight: 16.5,
+    },
+    bannerChevronBox: {
+      width: 32,
+      height: 32,
+      borderRadius: 10,
+      backgroundColor: "rgba(255, 255, 255, 0.14)",
+      justifyContent: "center",
       alignItems: "center",
       borderWidth: 1,
-      borderColor: "#7C3AED33",
+      borderColor: "rgba(255, 255, 255, 0.2)",
     },
-    sermonTitle: { fontFamily: "Syne-Bold", fontSize: 14, color: c.text, marginBottom: 3 },
-    sermonSub: { fontFamily: "DMSans-Regular", fontSize: 12, color: c.muted, maxWidth: 220 },
-
-    planCard: {
-      backgroundColor: c.surface,
-      borderRadius: 16,
-      padding: 16,
-      marginRight: 10,
-      width: 125,
-      borderWidth: 1,
-      alignItems: "center",
-      gap: 6,
-    },
-    planIcon: { fontSize: 26 },
-    planName: { fontFamily: "DMSans-Medium", fontSize: 12, color: c.text, textAlign: "center" },
 
     toast: {
       position: "absolute",

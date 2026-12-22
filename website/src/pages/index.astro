@@ -1,0 +1,32 @@
+---
+import SiteLayout from "../layouts/SiteLayout.astro";
+import AndroidAction from "../components/AndroidAction.astro";
+import AppScreen from "../components/AppScreen.astro";
+---
+<SiteLayout title="Zoe Bible — Read, study, and reflect offline" description="Carry three Bible translations on your Android phone. Find passages, keep notes, and build a daily reading habit with Zoe Bible.">
+  <section class="hero">
+    <div class="shell hero-inner">
+      <div class="intro">
+        <h1><span>Read, study, and</span> <em>reflect offline.</em></h1>
+        <p>Carry Scripture with you. Find a passage, save a thought, and make time to read each day.</p>
+        <AndroidAction />
+      </div>
+      <div class="hero-image">
+        <AppScreen image="/images/home-phone.webp" alt="Zoe Bible Home screen showing the reading streak and Verse of the Day." priority />
+      </div>
+    </div>
+  </section>
+  <section class="shell features" id="features" aria-labelledby="features-title">
+    <div class="feature-image">
+      <AppScreen image="/images/reader-phone.webp" alt="Zoe’s dark-mode reader showing Psalm 119, a highlighted verse, and the Mark as read button." />
+    </div>
+    <div>
+      <h2 id="features-title">From one verse to a daily habit</h2>
+      <dl class="feature-list">
+        <div><dt>Find the passage you need</dt><dd>Jump to a reference or search by keyword. Read and compare BSB, KJV, and WEB offline.</dd></div>
+        <div><dt>Keep your thoughts with the text</dt><dd>Write verse notes, highlight passages, and return to your bookmarks from the Library.</dd></div>
+        <div><dt>Make time for Scripture</dt><dd>Start with the daily verse, follow a reading plan, or mark a chapter as read to build your streak.</dd></div>
+      </dl>
+    </div>
+  </section>
+</SiteLayout>

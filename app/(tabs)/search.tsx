@@ -157,27 +157,20 @@ export default function SearchScreen() {
       setLoading(true);
       setSearched(true);
 
-      // 1. Check if query is a Bible reference
-      if (allBooks.length > 0) {
-        const parsed = parseBibleReference(trimmed, allBooks);
-        if (parsed) {
-          setQuickJumpRef(parsed);
-          if (parsed.verse) {
-            getVerse(db, parsed.bookId, parsed.chapter, parsed.verse).then((v) => {
-              setQuickJumpPreview(v ? v.text : null);
-            });
-          } else {
-            setQuickJumpPreview(null);
-          }
-        } else {
-          setQuickJumpRef(null);
-          setQuickJumpPreview(null);
-        }
-      }
+      const reference = parseBibleReference(trimmed, allBooks);
+      setQuickJumpRef(reference);
+      setQuickJumpPreview(null);
 
-      // 2. Fetch scoped content
       try {
-        if (targetScope === "scripture") {
+        if (targetScope === "scripture" && reference) {
+          setScriptureResults([]);
+          setHasMore(false);
+          setPage(0);
+          if (reference.verse) {
+            const verse = await getVerse(db, reference.bookId, reference.chapter, reference.verse);
+            setQuickJumpPreview(verse?.text ?? null);
+          }
+        } else if (targetScope === "scripture") {
           const offset = pageNum * PAGE_SIZE;
           const found = await searchVerses(db, trimmed, PAGE_SIZE, offset, {
             facet: targetFacet,
@@ -302,18 +295,16 @@ export default function SearchScreen() {
     });
   };
 
-  const handleOpenScripture = (bookId: number, chapter: number, verse?: number) => {
-    if (verse) {
-      router.push({
-        pathname: "/reader/[bookId]/[chapter]",
-        params: { bookId: bookId.toString(), chapter: chapter.toString(), verse: verse.toString() },
-      });
-    } else {
-      router.push({
-        pathname: "/reader/[bookId]/[chapter]",
-        params: { bookId: bookId.toString(), chapter: chapter.toString() },
-      });
-    }
+  const handleOpenScripture = (bookId: number, chapter: number, verse?: number, translation?: "BSB") => {
+    router.push({
+      pathname: "/reader/[bookId]/[chapter]",
+      params: {
+        bookId: bookId.toString(),
+        chapter: chapter.toString(),
+        verse: verse?.toString(),
+        translation,
+      },
+    });
   };
 
   return (
@@ -378,7 +369,7 @@ export default function SearchScreen() {
               color={scope === "scripture" ? "#fff" : colors.muted}
             />
             <Text style={[styles.scopeTabText, scope === "scripture" && styles.scopeTabTextActive]}>
-              Scripture
+              Scripture (BSB)
             </Text>
           </TouchableOpacity>
 
@@ -449,7 +440,7 @@ export default function SearchScreen() {
       {quickJumpRef && (
         <TouchableOpacity
           style={styles.quickJumpCard}
-          onPress={() => handleOpenScripture(quickJumpRef.bookId, quickJumpRef.chapter, quickJumpRef.verse)}
+          onPress={() => handleOpenScripture(quickJumpRef.bookId, quickJumpRef.chapter, quickJumpRef.verse, "BSB")}
           activeOpacity={0.85}
         >
           <View style={styles.quickJumpHeader}>
@@ -535,7 +526,7 @@ export default function SearchScreen() {
       {searched && (
         <View style={{ flex: 1 }}>
           {/* Scripture Results */}
-          {scope === "scripture" && (
+          {scope === "scripture" && !quickJumpRef && (
             <FlatList
               data={scriptureResults}
               keyExtractor={(item) => item.id.toString()}
@@ -553,7 +544,7 @@ export default function SearchScreen() {
                 return (
                   <TouchableOpacity
                     style={styles.resultCard}
-                    onPress={() => handleOpenScripture(item.book_id, item.chapter, item.verse)}
+                    onPress={() => handleOpenScripture(item.book_id, item.chapter, item.verse, "BSB")}
                     activeOpacity={0.7}
                   >
                     <View style={styles.refRow}>

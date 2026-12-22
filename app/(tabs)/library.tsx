@@ -1,9 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
   FlatList,
+  Image,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -11,7 +12,9 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { AppColors } from "../../constants/theme";
+import { READING_PLANS } from "../../constants/readingPlans";
 import { useTheme } from "../../src/contexts/ThemeContext";
 import { useUserDatabase } from "../../src/db/UserDatabaseContext";
 import {
@@ -30,14 +33,25 @@ type Tab = "bookmarks" | "highlights" | "notes" | "plans";
 export default function LibraryScreen() {
   const userDb = useUserDatabase();
   const router = useRouter();
+  const params = useLocalSearchParams<{ tab?: string }>();
   const { colors, isDark } = useTheme();
 
-  const [tab, setTab] = useState<Tab>("bookmarks");
+  const [tab, setTab] = useState<Tab>(
+    params.tab && ["bookmarks", "highlights", "notes", "plans"].includes(params.tab)
+      ? (params.tab as Tab)
+      : "bookmarks"
+  );
   const [bookmarks, setBookmarks] = useState<any[]>([]);
   const [highlights, setHighlights] = useState<any[]>([]);
   const [notes, setNotes] = useState<any[]>([]);
   const [plans, setPlans] = useState<any[]>([]);
   const [customPlans, setCustomPlans] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (params.tab && ["bookmarks", "highlights", "notes", "plans"].includes(params.tab)) {
+      setTab(params.tab as Tab);
+    }
+  }, [params.tab]);
 
   const load = useCallback(async () => {
     const [bm, hl, nt, pl, cp] = await Promise.all([
@@ -164,7 +178,7 @@ export default function LibraryScreen() {
 
       <View style={styles.header}>
         <Text style={styles.title}>Library</Text>
-        <Text style={styles.subtitle}>Your saved scripture</Text>
+        <Text style={styles.subtitle}>Your saved scripture & plans</Text>
       </View>
 
       <View style={styles.tabsSection}>
@@ -190,7 +204,7 @@ export default function LibraryScreen() {
       </View>
 
       {tab === "plans" ? (
-        <ScrollView contentContainerStyle={styles.list}>
+        <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
           {/* Create plan button */}
           <TouchableOpacity
             style={styles.createPlanBtn}
@@ -202,58 +216,129 @@ export default function LibraryScreen() {
 
           {/* Enrolled plans */}
           {plans.length > 0 && (
-            <Text style={styles.planSectionLabel}>ENROLLED</Text>
+            <View style={styles.planSectionGroup}>
+              <Text style={styles.planSectionLabel}>CURRENTLY ENROLLED</Text>
+              {plans.map((item) => (
+                <TouchableOpacity
+                  key={item.id}
+                  style={styles.card}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/plan/[planId]",
+                      params: { planId: item.plan_id },
+                    })
+                  }
+                >
+                  <View style={styles.cardTop}>
+                    <Text style={styles.ref}>{item.plan_name}</Text>
+                    <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+                  </View>
+                  <Text style={styles.date}>Started {new Date(item.started_at).toLocaleDateString()}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           )}
-          {plans.map((item) => (
-            <TouchableOpacity
-              key={item.id}
-              style={styles.card}
-              onPress={() =>
-                router.push({
-                  pathname: "/plan/[planId]",
-                  params: { planId: item.plan_id },
-                })
-              }
-            >
-              <View style={styles.cardTop}>
-                <Text style={styles.ref}>{item.plan_name}</Text>
-                <Ionicons name="chevron-forward" size={16} color={colors.muted} />
-              </View>
-              <Text style={styles.date}>Started {new Date(item.started_at).toLocaleDateString()}</Text>
-            </TouchableOpacity>
-          ))}
 
           {/* Custom plans */}
           {customPlans.length > 0 && (
-            <Text style={styles.planSectionLabel}>MY PLANS</Text>
-          )}
-          {customPlans.map((item) => (
-            <TouchableOpacity
-              key={item.plan_id}
-              style={[styles.card, { borderLeftWidth: 3, borderLeftColor: item.color }]}
-              onPress={() =>
-                router.push({
-                  pathname: "/plan/[planId]",
-                  params: { planId: item.plan_id },
-                })
-              }
-            >
-              <View style={styles.cardTop}>
-                <Text style={styles.planEmoji}>{item.icon}</Text>
-                <Text style={[styles.ref, { flex: 1 }]}>{item.name}</Text>
-                <Ionicons name="chevron-forward" size={16} color={colors.muted} />
-              </View>
-              <Text style={styles.date}>Created {new Date(item.created_at).toLocaleDateString()}</Text>
-            </TouchableOpacity>
-          ))}
-
-          {plans.length === 0 && customPlans.length === 0 && (
-            <View style={styles.empty}>
-              <Text style={styles.emptyIcon}>📅</Text>
-              <Text style={styles.emptyText}>No plans yet</Text>
-              <Text style={styles.emptySub}>Create a custom plan or enroll in one from the home screen</Text>
+            <View style={styles.planSectionGroup}>
+              <Text style={styles.planSectionLabel}>MY CUSTOM PLANS</Text>
+              {customPlans.map((item) => (
+                <TouchableOpacity
+                  key={item.plan_id}
+                  style={[styles.card, { borderLeftWidth: 3, borderLeftColor: item.color }]}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/plan/[planId]",
+                      params: { planId: item.plan_id },
+                    })
+                  }
+                >
+                  <View style={styles.cardTop}>
+                    <Text style={styles.planEmoji}>{item.icon}</Text>
+                    <Text style={[styles.ref, { flex: 1 }]}>{item.name}</Text>
+                    <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+                  </View>
+                  <Text style={styles.date}>Created {new Date(item.created_at).toLocaleDateString()}</Text>
+                </TouchableOpacity>
+              ))}
             </View>
           )}
+
+          {/* Available Reading Plans */}
+          <View style={styles.planSectionGroup}>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.planSectionLabel}>AVAILABLE READING PLANS</Text>
+              <Text style={styles.planSectionCount}>{READING_PLANS.length} plans</Text>
+            </View>
+
+            {READING_PLANS.map((planItem) => {
+              const isEnrolled = plans.some((p) => p.plan_id === planItem.id);
+              return (
+                <TouchableOpacity
+                  key={planItem.id}
+                  style={styles.featuredPlanCard}
+                  activeOpacity={0.88}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/plan/[planId]",
+                      params: { planId: planItem.id },
+                    })
+                  }
+                >
+                  {planItem.imageSource && (
+                    <Image
+                      source={planItem.imageSource}
+                      style={StyleSheet.absoluteFillObject}
+                      resizeMode="cover"
+                    />
+                  )}
+                  <LinearGradient
+                    colors={["rgba(18, 12, 28, 0.42)", "rgba(10, 6, 18, 0.9)"]}
+                    style={StyleSheet.absoluteFillObject}
+                  />
+                  <View style={styles.featuredPlanCardContent}>
+                    <View style={styles.featuredPlanTop}>
+                      <View
+                        style={[
+                          styles.planIconCircle,
+                          {
+                            backgroundColor: planItem.color + "33",
+                            borderColor: planItem.color + "66",
+                          },
+                        ]}
+                      >
+                        <Text style={styles.planIconEmoji}>{planItem.icon}</Text>
+                      </View>
+                      <View style={styles.planBadgeRow}>
+                        <View style={styles.planDurationBadge}>
+                          <Ionicons name="time-outline" size={12} color="#FFFFFF" />
+                          <Text style={styles.planDurationText}>{planItem.duration}</Text>
+                        </View>
+                        {isEnrolled && (
+                          <View style={styles.enrolledBadge}>
+                            <Ionicons name="checkmark-circle" size={12} color="#34D399" />
+                            <Text style={styles.enrolledBadgeText}>Enrolled</Text>
+                          </View>
+                        )}
+                      </View>
+                    </View>
+
+                    <Text style={styles.featuredPlanTitle}>{planItem.name}</Text>
+                    <Text style={styles.featuredPlanDesc} numberOfLines={2}>
+                      {planItem.description}
+                    </Text>
+
+                    <View style={styles.featuredPlanFooter}>
+                      <Text style={[styles.featuredPlanAction, { color: planItem.color }]}>
+                        {isEnrolled ? "Continue Plan" : "View Plan"} →
+                      </Text>
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         </ScrollView>
       ) : (
         <FlatList
@@ -333,19 +418,147 @@ function makeStyles(c: AppColors) {
     noteText: { fontFamily: "DMSans-Regular", fontSize: 13, color: "#06D6A0", flex: 1 },
 
     createPlanBtn: {
-      flexDirection: "row", alignItems: "center", justifyContent: "center",
-      gap: 8, padding: 14, borderRadius: 14, borderWidth: 1.5,
-      borderColor: "#FF6B3544", backgroundColor: "#FF6B3511", marginBottom: 16,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      padding: 14,
+      borderRadius: 14,
+      borderWidth: 1.5,
+      borderColor: "#FF6B3544",
+      backgroundColor: "#FF6B3511",
+      marginBottom: 16,
     },
     createPlanText: { fontFamily: "DMSans-Medium", fontSize: 14, color: "#FF6B35" },
+
+    planSectionGroup: {
+      marginBottom: 16,
+    },
     planSectionLabel: {
-      fontFamily: "DMSans-Medium", fontSize: 11, color: c.muted,
-      letterSpacing: 1, marginBottom: 8, marginTop: 4,
+      fontFamily: "DMSans-Medium",
+      fontSize: 11,
+      color: c.muted,
+      letterSpacing: 1,
+      marginBottom: 8,
+      marginTop: 4,
+    },
+    sectionHeaderRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginTop: 8,
+      marginBottom: 10,
+    },
+    planSectionCount: {
+      fontFamily: "DMSans-Medium",
+      fontSize: 11,
+      color: c.muted,
     },
     planEmoji: { fontSize: 16, marginRight: 4 },
+
+    featuredPlanCard: {
+      borderRadius: 16,
+      marginBottom: 14,
+      overflow: "hidden",
+      borderWidth: 1,
+      borderColor: "rgba(255, 255, 255, 0.12)",
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 3 },
+      shadowOpacity: 0.18,
+      shadowRadius: 8,
+      elevation: 4,
+    },
+    featuredPlanCardContent: {
+      padding: 16,
+    },
+    featuredPlanTop: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 12,
+    },
+    planIconCircle: {
+      width: 38,
+      height: 38,
+      borderRadius: 12,
+      borderWidth: 1,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    planIconEmoji: {
+      fontSize: 18,
+    },
+    planBadgeRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    planDurationBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      backgroundColor: "rgba(255, 255, 255, 0.16)",
+      paddingHorizontal: 8,
+      paddingVertical: 3.5,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: "rgba(255, 255, 255, 0.2)",
+    },
+    planDurationText: {
+      fontFamily: "DMSans-Medium",
+      fontSize: 11,
+      color: "#FFFFFF",
+    },
+    enrolledBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      backgroundColor: "rgba(16, 185, 129, 0.25)",
+      paddingHorizontal: 8,
+      paddingVertical: 3.5,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: "rgba(16, 185, 129, 0.45)",
+    },
+    enrolledBadgeText: {
+      fontFamily: "Syne-Bold",
+      fontSize: 11,
+      color: "#34D399",
+    },
+    featuredPlanTitle: {
+      fontFamily: "Syne-Bold",
+      fontSize: 16,
+      color: "#FFFFFF",
+      marginBottom: 4,
+      textShadowColor: "rgba(0, 0, 0, 0.5)",
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 2,
+    },
+    featuredPlanDesc: {
+      fontFamily: "DMSans-Regular",
+      fontSize: 12.5,
+      color: "rgba(255, 255, 255, 0.85)",
+      lineHeight: 18,
+      marginBottom: 10,
+    },
+    featuredPlanFooter: {
+      flexDirection: "row",
+      justifyContent: "flex-end",
+      alignItems: "center",
+      paddingTop: 8,
+      borderTopWidth: 1,
+      borderTopColor: "rgba(255, 255, 255, 0.12)",
+    },
+    featuredPlanAction: {
+      fontFamily: "Syne-Bold",
+      fontSize: 12.5,
+      letterSpacing: 0.3,
+    },
+
     empty: { alignItems: "center", paddingTop: 80 },
     emptyIcon: { fontSize: 40, marginBottom: 12 },
     emptyText: { fontFamily: "Syne-Bold", fontSize: 18, color: c.text, marginBottom: 6 },
     emptySub: { fontFamily: "DMSans-Regular", fontSize: 13, color: c.muted, textAlign: "center", maxWidth: 260 },
   });
 }
+

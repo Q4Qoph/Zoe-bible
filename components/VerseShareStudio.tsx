@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import {
+  Image,
   Modal,
   ScrollView,
   Share,
@@ -9,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { AppColors } from "../constants/theme";
 import { ChapterVerse } from "../src/db/queries";
 import { useTheme } from "../src/contexts/ThemeContext";
@@ -22,6 +24,8 @@ interface VerseShareStudioProps {
 interface ThemeOption {
   id: string;
   name: string;
+  type?: "photo" | "gradient";
+  imageSource?: any;
   bgColors: [string, string];
   textColor: string;
   accentColor: string;
@@ -29,8 +33,54 @@ interface ThemeOption {
 
 const CARD_THEMES: ThemeOption[] = [
   {
+    id: "photo-amber-mountains",
+    name: "Amber Rays",
+    type: "photo",
+    imageSource: require("../assets/images/backgrounds/hero-amber-mountains.jpg"),
+    bgColors: ["rgba(25, 12, 5, 0.45)", "rgba(12, 6, 2, 0.90)"],
+    textColor: "#FFFFFF",
+    accentColor: "#FFB088",
+  },
+  {
+    id: "photo-sunset-burst",
+    name: "Dawn Horizon",
+    type: "photo",
+    imageSource: require("../assets/images/backgrounds/hero-sunset-burst.jpg"),
+    bgColors: ["rgba(15, 20, 35, 0.40)", "rgba(5, 8, 18, 0.90)"],
+    textColor: "#FFFFFF",
+    accentColor: "#FFA07A",
+  },
+  {
+    id: "photo-alpine-glow",
+    name: "Alpine Glow",
+    type: "photo",
+    imageSource: require("../assets/images/backgrounds/hero-alpine-glow.jpg"),
+    bgColors: ["rgba(25, 20, 30, 0.45)", "rgba(12, 10, 18, 0.88)"],
+    textColor: "#FFFFFF",
+    accentColor: "#FDE68A",
+  },
+  {
+    id: "photo-still-waters",
+    name: "Still Waters",
+    type: "photo",
+    imageSource: require("../assets/images/backgrounds/hero-still-waters.jpg"),
+    bgColors: ["rgba(20, 25, 45, 0.40)", "rgba(10, 15, 30, 0.88)"],
+    textColor: "#FFFFFF",
+    accentColor: "#BAE6FD",
+  },
+  {
+    id: "photo-misty-forest",
+    name: "Emerald Mist",
+    type: "photo",
+    imageSource: require("../assets/images/backgrounds/hero-misty-forest.jpg"),
+    bgColors: ["rgba(5, 25, 18, 0.50)", "rgba(2, 14, 10, 0.90)"],
+    textColor: "#FFFFFF",
+    accentColor: "#6EE7B7",
+  },
+  {
     id: "sunrise",
     name: "Sunrise",
+    type: "gradient",
     bgColors: ["#FF6B35", "#D9381E"],
     textColor: "#FFFFFF",
     accentColor: "#FFE5D9",
@@ -38,6 +88,7 @@ const CARD_THEMES: ThemeOption[] = [
   {
     id: "midnight",
     name: "Midnight",
+    type: "gradient",
     bgColors: ["#0F172A", "#1E1B4B"],
     textColor: "#F8FAFC",
     accentColor: "#38BDF8",
@@ -45,6 +96,7 @@ const CARD_THEMES: ThemeOption[] = [
   {
     id: "royal",
     name: "Royal Gold",
+    type: "gradient",
     bgColors: ["#92400E", "#451A03"],
     textColor: "#FEF3C7",
     accentColor: "#FBBF24",
@@ -52,6 +104,7 @@ const CARD_THEMES: ThemeOption[] = [
   {
     id: "emerald",
     name: "Emerald",
+    type: "gradient",
     bgColors: ["#065F46", "#022C22"],
     textColor: "#ECFDF5",
     accentColor: "#34D399",
@@ -59,6 +112,7 @@ const CARD_THEMES: ThemeOption[] = [
   {
     id: "violet",
     name: "Amethyst",
+    type: "gradient",
     bgColors: ["#6D28D9", "#3B0764"],
     textColor: "#FDF4FF",
     accentColor: "#F472B6",
@@ -66,6 +120,7 @@ const CARD_THEMES: ThemeOption[] = [
   {
     id: "minimal",
     name: "Minimal",
+    type: "gradient",
     bgColors: ["#18181B", "#09090B"],
     textColor: "#FAFAFA",
     accentColor: "#FF6B35",
@@ -112,12 +167,26 @@ export default function VerseShareStudio({ visible, verse, onClose }: VerseShare
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
             {/* Visual Card Canvas Preview */}
-            <View
-              style={[
-                styles.cardCanvas,
-                { backgroundColor: selectedTheme.bgColors[0] },
-              ]}
-            >
+            <View style={styles.cardCanvas}>
+              {selectedTheme.imageSource ? (
+                <>
+                  <Image
+                    source={selectedTheme.imageSource}
+                    style={StyleSheet.absoluteFillObject}
+                    resizeMode="cover"
+                  />
+                  <LinearGradient
+                    colors={selectedTheme.bgColors}
+                    style={StyleSheet.absoluteFillObject}
+                  />
+                </>
+              ) : (
+                <LinearGradient
+                  colors={selectedTheme.bgColors}
+                  style={StyleSheet.absoluteFillObject}
+                />
+              )}
+
               {/* Quote Mark Watermark */}
               <Text style={[styles.watermark, { color: selectedTheme.accentColor + "22" }]}>
                 “
@@ -143,7 +212,7 @@ export default function VerseShareStudio({ visible, verse, onClose }: VerseShare
                   <Text style={[styles.citationRef, { color: selectedTheme.accentColor }]}>
                     {verse.book_name} {verse.chapter}:{verse.verse}
                   </Text>
-                  <Text style={[styles.versionLabel, { color: selectedTheme.textColor + "99" }]}>
+                  <Text style={[styles.versionLabel, { color: selectedTheme.textColor + "B3" }]}>
                     Berean Standard Bible (BSB)
                   </Text>
                 </View>
@@ -167,11 +236,17 @@ export default function VerseShareStudio({ visible, verse, onClose }: VerseShare
                     key={theme.id}
                     style={[
                       styles.themePill,
-                      { backgroundColor: theme.bgColors[0] },
+                      {
+                        backgroundColor:
+                          theme.type === "photo" ? "#1E293B" : theme.bgColors[0],
+                      },
                       isSelected && styles.themePillActive,
                     ]}
                     onPress={() => setSelectedTheme(theme)}
                   >
+                    {theme.type === "photo" && (
+                      <Ionicons name="image" size={13} color={theme.accentColor} />
+                    )}
                     <Text style={[styles.themePillText, { color: theme.textColor }]}>
                       {theme.name}
                     </Text>
@@ -281,6 +356,9 @@ function makeStyles(c: AppColors) {
       fontFamily: "Lora-Regular",
       zIndex: 2,
       marginBottom: 20,
+      textShadowColor: "rgba(0, 0, 0, 0.45)",
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 3,
     },
     cardFooter: {
       flexDirection: "row",
@@ -288,7 +366,13 @@ function makeStyles(c: AppColors) {
       alignItems: "flex-end",
       zIndex: 2,
     },
-    citationRef: { fontFamily: "Syne-Bold", fontSize: 16 },
+    citationRef: {
+      fontFamily: "Syne-Bold",
+      fontSize: 16,
+      textShadowColor: "rgba(0, 0, 0, 0.4)",
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 2,
+    },
     versionLabel: { fontFamily: "DMSans-Regular", fontSize: 11, marginTop: 2 },
     brandPill: {
       backgroundColor: "rgba(255,255,255,0.18)",

@@ -1,0 +1,11 @@
+---
+import { site } from "../site";
+---
+{site.android.isPublic ? (
+  <a class="button" href={site.android.url}>Get it on Google Play</a>
+) : (
+  <>
+    <a class="button" href="#features">Explore features</a>
+    <p class="availability">Currently in closed testing on Android</p>
+  </>
+)}

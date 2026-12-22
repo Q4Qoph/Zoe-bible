@@ -1,0 +1,55 @@
+---
+import SiteLayout from "../layouts/SiteLayout.astro";
+import { site } from "../site";
+
+const actions = [
+  { label: "Ask for help", subject: "Zoe Bible help", description: "Get help using Zoe Bible." },
+  { label: "Suggest an improvement", subject: "Zoe Bible suggestion", description: "Tell us what would make Zoe more useful to you." },
+  {
+    label: "Report a problem",
+    subject: "Zoe Bible bug report",
+    description: "Tell us what happened so we can investigate.",
+    body: "Zoe version:\r\nAndroid version:\r\nSteps to reproduce:\r\nWhat happened:\r\nWhat I expected:\r\n",
+  },
+];
+const questions = [
+  { question: "Can I read offline?", answer: "Yes. Zoe includes the BSB, KJV, and WEB translations for offline reading." },
+  { question: "How do I find a verse?", answer: "Open Search and enter a reference like John 3:16 or a keyword." },
+  { question: "How do I export my notes?", answer: "Open Settings, then Backup & Export. Select Export Study Notebook to save your notes as Markdown." },
+];
+---
+<SiteLayout title="Help & feedback — Zoe Bible" description="Get help with Zoe Bible, send feedback, or report a problem.">
+  <section class="hero">
+    <div class="shell help-intro">
+      <h1>Help &amp; <em>feedback</em></h1>
+      <p>Email us at <a href={`mailto:${site.supportEmail}`}>{site.supportEmail}</a>.</p>
+    </div>
+  </section>
+  <div class="shell help-content">
+    <ul class="contact-actions" aria-label="Contact options">
+      {actions.map(({ label, subject, description, body }) => {
+        const query = `subject=${encodeURIComponent(subject)}${body ? `&body=${encodeURIComponent(body)}` : ""}`;
+        return (
+          <li>
+            <a href={`mailto:${site.supportEmail}?${query}`}>{label}</a>
+            <p>{description}</p>
+          </li>
+        );
+      })}
+    </ul>
+    <section class="help-section" aria-labelledby="faq-title">
+      <h2 id="faq-title">Common questions</h2>
+      {questions.map(({ question, answer }) => (
+        <details>
+          <summary>{question}</summary>
+          <p>{answer}</p>
+        </details>
+      ))}
+    </section>
+    <section class="help-section contribution" aria-labelledby="support-title">
+      <h2 id="support-title">Support Zoe Bible</h2>
+      <p>If Zoe is part of your reading routine, an optional contribution helps support its development.</p>
+      <a class="button secondary" href={site.supportUrl}>Buy me a soda</a>
+    </section>
+  </div>
+</SiteLayout>

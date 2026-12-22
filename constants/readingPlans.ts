@@ -17,6 +17,7 @@ export interface ReadingPlan {
   category: "canonical" | "new_testament" | "wisdom" | "topical" | "short";
   icon: string;
   color: string;
+  imageSource?: any;
   days: PlanDay[];
 }
 
@@ -181,6 +182,7 @@ export const READING_PLANS: ReadingPlan[] = [
     category: "canonical",
     icon: "📖",
     color: "#FF6B35",
+    imageSource: require("../assets/images/backgrounds/hero-amber-mountains.jpg"),
     days: bible365Days,
   },
   {
@@ -191,6 +193,7 @@ export const READING_PLANS: ReadingPlan[] = [
     category: "new_testament",
     icon: "✝️",
     color: "#3B82F6",
+    imageSource: require("../assets/images/backgrounds/hero-alpine-glow.jpg"),
     days: nt90Days,
   },
   {
@@ -201,6 +204,7 @@ export const READING_PLANS: ReadingPlan[] = [
     category: "new_testament",
     icon: "👑",
     color: "#EC4899",
+    imageSource: require("../assets/images/backgrounds/hero-sunset-burst.jpg"),
     days: gospels30Days,
   },
   {
@@ -211,6 +215,7 @@ export const READING_PLANS: ReadingPlan[] = [
     category: "new_testament",
     icon: "📜",
     color: "#8B5CF6",
+    imageSource: require("../assets/images/backgrounds/hero-alpine-glow.jpg"),
     days: epistles30Days,
   },
   {
@@ -221,6 +226,7 @@ export const READING_PLANS: ReadingPlan[] = [
     category: "wisdom",
     icon: "🎵",
     color: "#7C3AED",
+    imageSource: require("../assets/images/backgrounds/hero-still-waters.jpg"),
     days: psalms30Days,
   },
   {
@@ -231,6 +237,7 @@ export const READING_PLANS: ReadingPlan[] = [
     category: "wisdom",
     icon: "💡",
     color: "#F59E0B",
+    imageSource: require("../assets/images/backgrounds/hero-amber-mountains.jpg"),
     days: Array.from({ length: 31 }, (_, i) => ({
       day: i + 1,
       readings: [{ bookId: 20, bookName: "Proverbs", chapter: i + 1 }],
@@ -244,6 +251,7 @@ export const READING_PLANS: ReadingPlan[] = [
     category: "topical",
     icon: "🕊️",
     color: "#06D6A0",
+    imageSource: require("../assets/images/backgrounds/hero-still-waters.jpg"),
     days: [
       { day: 1, readings: [{ bookId: 50, bookName: "Philippians", chapter: 4 }] },
       { day: 2, readings: [{ bookId: 19, bookName: "Psalms", chapter: 23 }] },
@@ -262,6 +270,7 @@ export const READING_PLANS: ReadingPlan[] = [
     category: "topical",
     icon: "🛡️",
     color: "#10B981",
+    imageSource: require("../assets/images/backgrounds/hero-amber-mountains.jpg"),
     days: [
       { day: 1, readings: [{ bookId: 58, bookName: "Hebrews", chapter: 11 }] },
       { day: 2, readings: [{ bookId: 6, bookName: "Joshua", chapter: 1 }] },
@@ -287,6 +296,7 @@ export const READING_PLANS: ReadingPlan[] = [
     category: "short",
     icon: "🌱",
     color: "#14B8A6",
+    imageSource: require("../assets/images/backgrounds/hero-misty-forest.jpg"),
     days: [
       { day: 1, readings: [{ bookId: 1, bookName: "Genesis", chapter: 1 }] },
       { day: 2, readings: [{ bookId: 43, bookName: "John", chapter: 1 }] },

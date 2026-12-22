@@ -3,6 +3,8 @@ import {
   DMSans_500Medium,
 } from "@expo-google-fonts/dm-sans";
 import { Lora_400Regular, Lora_700Bold } from "@expo-google-fonts/lora";
+import { Literata_400Regular, Literata_700Bold } from "@expo-google-fonts/literata";
+import { EBGaramond_400Regular, EBGaramond_700Bold } from "@expo-google-fonts/eb-garamond";
 import { Syne_700Bold, useFonts } from "@expo-google-fonts/syne";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -35,6 +37,10 @@ export default function RootLayout() {
     "Syne-Bold": Syne_700Bold,
     "Lora-Regular": Lora_400Regular,
     "Lora-Bold": Lora_700Bold,
+    "Literata-Regular": Literata_400Regular,
+    "Literata-Bold": Literata_700Bold,
+    "Garamond-Regular": EBGaramond_400Regular,
+    "Garamond-Bold": EBGaramond_700Bold,
     "DMSans-Regular": DMSans_400Regular,
     "DMSans-Medium": DMSans_500Medium,
     SpaceMono: require("../assets/fonts/SpaceMono-Regular.ttf"),

@@ -1,14 +1,15 @@
 import { Ionicons } from "@expo/vector-icons";
+import { FlashList } from "@shopify/flash-list";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Clipboard,
-  FlatList,
   KeyboardAvoidingView,
   Modal,
   PanResponder,
   Platform,
+  ScrollView,
   Share,
   StatusBar,
   StyleSheet,
@@ -23,7 +24,7 @@ import ParallelTranslationModal from "../../../components/ParallelTranslationMod
 import StudyDrawer from "../../../components/StudyDrawer";
 import VerseShareStudio from "../../../components/VerseShareStudio";
 import { READING_PLANS } from "../../../constants/readingPlans";
-import { AppColors } from "../../../constants/theme";
+import { AppColors, READER_FONTS, ReaderFontId } from "../../../constants/theme";
 import { useDatabase } from "../../../src/db";
 import { useTheme } from "../../../src/contexts/ThemeContext";
 import {
@@ -43,11 +44,12 @@ import {
   getHighlightsByChapter,
   getNotesByChapter,
   getProgress,
+  isPlanEnrolled,
   markChapterComplete,
   removeBookmarkByVerse,
   removeHighlightByVerse,
 } from "../../../src/db/userDb";
-import { TranslationId } from "../../../src/data/translations";
+import { AVAILABLE_TRANSLATIONS, TranslationId } from "../../../src/data/translations";
 import { updateStreak } from "../../../src/utils/streak";
 
 const HIGHLIGHT_COLORS = ["#FF6B35", "#7C3AED", "#06D6A0", "#F59E0B", "#EC4899"];
@@ -61,6 +63,7 @@ export default function ChapterScreen() {
     bookId,
     chapter: initialChapter,
     verse: targetVerse,
+    translation: requestedTranslation,
     fromPlan,
     planName,
     planDay,
@@ -68,6 +71,7 @@ export default function ChapterScreen() {
     bookId: string;
     chapter: string;
     verse?: string;
+    translation?: TranslationId;
     fromPlan?: string;
     planName?: string;
     planDay?: string;
@@ -83,12 +87,23 @@ export default function ChapterScreen() {
   const [currentChapter, setCurrentChapter] = useState(parseInt(initialChapter));
   const [slideDir, setSlideDir] = useState<"next" | "prev">("next");
 
-  const [verses, setVerses] = useState<ChapterVerse[]>([]);
+  const [loadedChapter, setLoadedChapter] = useState<{
+    bookId: number; chapter: number; translation: TranslationId; verses: ChapterVerse[];
+  } | null>(null);
+  const [jump, setJump] = useState({ verse: Number(targetVerse) || null, id: 0 });
+  const [showJumpHighlight, setShowJumpHighlight] = useState(true);
+  const [markingRead, setMarkingRead] = useState(false);
   const [book, setBook] = useState<Book | null>(null);
   const [selectedVerse, setSelectedVerse] = useState<ChapterVerse | null>(null);
   const [fontSize, setFontSize] = useState(18);
+  const [readerFontId, setReaderFontId] = useState<ReaderFontId>("literata");
+  const [lineSpacing, setLineSpacing] = useState<"standard" | "compact" | "relaxed">("standard");
   const [showVerseNumbers, setShowVerseNumbers] = useState(true);
-  const [activeTranslation, setActiveTranslation] = useState<TranslationId>("BSB");
+  const [activeTranslation, setActiveTranslation] = useState<TranslationId | null>(
+    requestedTranslation === "BSB" || requestedTranslation === "WEB" || requestedTranslation === "KJV"
+      ? requestedTranslation
+      : null
+  );
 
   // Annotation states
   const [chapterHighlights, setChapterHighlights] = useState<Record<number, string>>({});
@@ -103,6 +118,8 @@ export default function ChapterScreen() {
   const [shareStudioVisible, setShareStudioVisible] = useState(false);
   const [parallelModalVisible, setParallelModalVisible] = useState(false);
   const [moreActionsVisible, setMoreActionsVisible] = useState(false);
+  const [typographyModalVisible, setTypographyModalVisible] = useState(false);
+  const [translationModalVisible, setTranslationModalVisible] = useState(false);
   const [toast, setToast] = useState("");
   const [totalChapters, setTotalChapters] = useState(0);
 
@@ -116,15 +133,22 @@ export default function ChapterScreen() {
   useEffect(() => {
     Promise.all([
       AsyncStorage.getItem("reader_font_size"),
+      AsyncStorage.getItem("reader_font_id"),
+      AsyncStorage.getItem("reader_line_spacing"),
       AsyncStorage.getItem("show_verse_numbers"),
       AsyncStorage.getItem("active_translation"),
-    ]).then(([fs, svn, trans]) => {
-      if (fs) setFontSize(parseInt(fs));
-      if (svn !== null) setShowVerseNumbers(svn !== "false");
-      if (trans === "KJV" || trans === "WEB" || trans === "BSB") {
-        setActiveTranslation(trans);
+    ]).then(([fs, fontId, ls, svn, trans]) => {
+      const size = Number(fs);
+      if (size >= 14 && size <= 28) setFontSize(size);
+      if (fontId && (fontId === "literata" || fontId === "lora" || fontId === "garamond" || fontId === "dmsans")) {
+        setReaderFontId(fontId as ReaderFontId);
       }
-    });
+      if (ls && (ls === "standard" || ls === "compact" || ls === "relaxed")) {
+        setLineSpacing(ls);
+      }
+      if (svn !== null) setShowVerseNumbers(svn !== "false");
+      setActiveTranslation((current) => current ?? (trans === "KJV" || trans === "WEB" ? trans : "BSB"));
+    }).catch(() => setActiveTranslation((current) => current ?? "BSB"));
   }, []);
 
   // Load book info & chapter count
@@ -154,20 +178,25 @@ export default function ChapterScreen() {
     setChapterNotes(new Set(ntRows.map((r) => r.verse)));
   }, [userDb]);
 
-  // Reload chapter verses & annotations
   useEffect(() => {
+    if (!activeTranslation) return;
+    let current = true;
     getChapter(db, bookIdNum, currentChapter, activeTranslation).then((rows) => {
-      setVerses(rows);
-      if (targetVerse && currentChapter === parseInt(initialChapter)) {
-        const vNum = parseInt(targetVerse);
-        const match = rows.find((r) => r.verse === vNum);
-        if (match) setSelectedVerse(match);
-      } else {
-        setSelectedVerse(null);
-      }
+      if (!current) return;
+      setLoadedChapter({ bookId: bookIdNum, chapter: currentChapter, translation: activeTranslation, verses: rows });
+    }).catch(() => {
+      if (current) setLoadedChapter({ bookId: bookIdNum, chapter: currentChapter, translation: activeTranslation, verses: [] });
     });
+    return () => { current = false; };
+  }, [db, bookIdNum, currentChapter, activeTranslation]);
+
+  useEffect(() => {
     refreshAnnotations(bookIdNum, currentChapter);
-  }, [currentChapter, activeTranslation, bookIdNum]);
+  }, [bookIdNum, currentChapter, refreshAnnotations]);
+
+  const verses = loadedChapter?.bookId === bookIdNum && loadedChapter.chapter === currentChapter
+    && loadedChapter.translation === activeTranslation ? loadedChapter.verses : null;
+  const jumpIndex = jump.verse === null ? -1 : verses?.findIndex((row) => row.verse === jump.verse) ?? -1;
 
   // Update last read
   useEffect(() => {
@@ -256,16 +285,11 @@ export default function ChapterScreen() {
     const total = totalChaptersRef.current;
     if (newChapter < 1 || newChapter > total) return;
     setSlideDir(direction);
+    setSelectedVerse(null);
+    setJump((previous) => ({ verse: targetV ?? null, id: previous.id + 1 }));
+    setShowJumpHighlight(true);
     setCurrentChapter(newChapter);
-    if (targetV) {
-      setTimeout(() => {
-        getChapter(db, bookIdNum, newChapter).then((rows) => {
-          const match = rows.find((r) => r.verse === targetV);
-          if (match) setSelectedVerse(match);
-        });
-      }, 250);
-    }
-  }, [db, bookIdNum]);
+  }, []);
 
   const swipeResponder = useRef(
     PanResponder.create({
@@ -283,6 +307,19 @@ export default function ChapterScreen() {
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(""), 2000);
+  };
+
+  const handleMarkAsRead = async () => {
+    if (markingRead) return;
+    setMarkingRead(true);
+    try {
+      await updateStreak();
+      showToast("Today’s reading complete");
+    } catch {
+      showToast("Couldn’t save reading progress. Try again.");
+    } finally {
+      setMarkingRead(false);
+    }
   };
 
   const handleToggleBookmark = async () => {
@@ -369,9 +406,49 @@ export default function ChapterScreen() {
     } else {
       router.push({
         pathname: "/reader/[bookId]/[chapter]",
-        params: { bookId: toBookId.toString(), chapter: toChapter.toString(), verse: toVerse.toString() },
+        params: {
+          bookId: toBookId.toString(),
+          chapter: toChapter.toString(),
+          verse: toVerse.toString(),
+          translation: activeTranslation ?? undefined,
+        },
       });
     }
+  };
+
+  const activeFont = READER_FONTS.find((f) => f.id === readerFontId) || READER_FONTS[0];
+  const activeFontFamily = activeFont.regular;
+
+  const getLineHeight = (size: number) => {
+    if (lineSpacing === "compact") return Math.round(size * 1.45);
+    if (lineSpacing === "relaxed") return Math.round(size * 1.88);
+    return Math.round(size * 1.64);
+  };
+
+  const handleSelectFont = (fontId: ReaderFontId) => {
+    setReaderFontId(fontId);
+    AsyncStorage.setItem("reader_font_id", fontId);
+  };
+
+  const handleSelectLineSpacing = (spacing: "standard" | "compact" | "relaxed") => {
+    setLineSpacing(spacing);
+    AsyncStorage.setItem("reader_line_spacing", spacing);
+  };
+
+  const handleToggleVerseNumbers = () => {
+    setShowVerseNumbers((prev) => {
+      const next = !prev;
+      AsyncStorage.setItem("show_verse_numbers", next.toString());
+      return next;
+    });
+  };
+
+  const handleSelectTranslation = (transId: TranslationId) => {
+    setSelectedVerse(null);
+    setActiveTranslation(transId);
+    AsyncStorage.setItem("active_translation", transId);
+    setTranslationModalVisible(false);
+    showToast(`Switched to ${transId}`);
   };
 
   const styles = makeStyles(colors);
@@ -388,12 +465,15 @@ export default function ChapterScreen() {
         <TouchableOpacity
           style={[
             styles.verseRow,
-            isSelected && styles.verseSelected,
+            (isSelected || (showJumpHighlight && jump.verse === item.verse)) && styles.verseSelected,
             highlightColor
               ? { backgroundColor: highlightColor + "18", borderLeftWidth: 3, borderLeftColor: highlightColor }
               : undefined,
           ]}
-          onPress={() => setSelectedVerse((prev) => (prev?.verse === item.verse ? null : item))}
+          onPress={() => {
+            setShowJumpHighlight(false);
+            setSelectedVerse((prev) => (prev?.verse === item.verse ? null : item));
+          }}
           activeOpacity={0.7}
         >
           {/* Verse Number & Badges */}
@@ -410,7 +490,18 @@ export default function ChapterScreen() {
           </View>
 
           {/* Verse Text */}
-          <Text style={[styles.verseText, { fontSize }]}>{displayedText}</Text>
+          <Text
+            style={[
+              styles.verseText,
+              {
+                fontSize,
+                fontFamily: activeFontFamily,
+                lineHeight: getLineHeight(fontSize),
+              },
+            ]}
+          >
+            {displayedText}
+          </Text>
 
           {/* Clean, Uncongested Action Bar when Verse is Selected */}
           {isSelected && (
@@ -488,7 +579,7 @@ export default function ChapterScreen() {
         </TouchableOpacity>
       );
     },
-    [selectedVerse, fontSize, chapterHighlights, chapterBookmarks, chapterNotes, showVerseNumbers, activeTranslation, styles, colors]
+    [selectedVerse, jump.verse, showJumpHighlight, fontSize, activeFontFamily, lineSpacing, chapterHighlights, chapterBookmarks, chapterNotes, showVerseNumbers, activeTranslation, styles, colors]
   );
 
   return (
@@ -501,39 +592,25 @@ export default function ChapterScreen() {
         options={{
           title: `${book?.name || ""} ${currentChapter}`,
           headerRight: () => (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginRight: 8 }}>
-              {/* Translation Badge */}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginRight: 6 }}>
+              {/* Translation Badge Button */}
               <TouchableOpacity
                 style={styles.translationBadge}
-                onPress={() => router.push("/settings")}
+                activeOpacity={0.7}
+                onPress={() => setTranslationModalVisible(true)}
               >
                 <Text style={styles.translationBadgeText}>{activeTranslation}</Text>
               </TouchableOpacity>
 
-              {/* Font Sizing */}
+              {/* Typography & Appearance Trigger */}
               <TouchableOpacity
                 style={styles.headerFontBtn}
-                onPress={() =>
-                  setFontSize((f) => {
-                    const next = Math.max(14, f - 2);
-                    AsyncStorage.setItem("reader_font_size", next.toString());
-                    return next;
-                  })
-                }
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel="Reading appearance"
+                onPress={() => setTypographyModalVisible(true)}
               >
-                <Text style={styles.headerFontBtnText}>A-</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.headerFontBtn}
-                onPress={() =>
-                  setFontSize((f) => {
-                    const next = Math.min(28, f + 2);
-                    AsyncStorage.setItem("reader_font_size", next.toString());
-                    return next;
-                  })
-                }
-              >
-                <Text style={styles.headerFontBtnText}>A+</Text>
+                <Text style={styles.headerFontBtnText}>Aa</Text>
               </TouchableOpacity>
             </View>
           ),
@@ -586,12 +663,35 @@ export default function ChapterScreen() {
         entering={slideDir === "prev" ? SlideInRight.duration(220) : SlideInLeft.duration(220)}
         {...swipeResponder.panHandlers}
       >
-        <FlatList
-          data={verses}
-          keyExtractor={(item) => item.id.toString()}
-          contentContainerStyle={styles.content}
-          renderItem={renderVerse}
-        />
+        {verses && (
+          <FlashList
+            key={jump.id}
+            data={verses}
+            initialScrollIndex={jumpIndex >= 0 ? jumpIndex : undefined}
+            keyExtractor={(item) => item.id.toString()}
+            contentContainerStyle={styles.content}
+            renderItem={renderVerse}
+            ListHeaderComponent={jump.verse !== null && jumpIndex < 0 ? (
+              <Text accessibilityLiveRegion="polite" style={styles.readerStatus}>
+                Verse {jump.verse} is unavailable in {activeTranslation}.
+              </Text>
+            ) : null}
+            ListEmptyComponent={(
+              <Text style={styles.readerStatus}>This chapter is unavailable.</Text>
+            )}
+            ListFooterComponent={!fromPlan && verses.length > 0 ? (
+              <TouchableOpacity
+                accessibilityRole="button"
+                style={styles.markAsRead}
+                onPress={handleMarkAsRead}
+                disabled={markingRead}
+              >
+                <Ionicons name="checkmark-circle-outline" size={20} color={colors.text} />
+                <Text style={styles.readerStatus}>Mark as read</Text>
+              </TouchableOpacity>
+            ) : null}
+          />
+        )}
       </Animated.View>
 
       {/* In-Reader Reading Plan Companion Bar */}
@@ -669,6 +769,253 @@ export default function ChapterScreen() {
         onClose={() => setShareStudioVisible(false)}
       />
 
+      {/* Reading Typography & Appearance Sheet */}
+      <Modal
+        visible={typographyModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setTypographyModalVisible(false)}
+      >
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setTypographyModalVisible(false)}
+        >
+          <TouchableOpacity activeOpacity={1} style={[styles.typographySheet, styles.appearanceSheet]}>
+            <View style={styles.sheetHandle} />
+
+            <View style={styles.sheetHeaderRow}>
+              <View style={{ flex: 1, marginRight: 12 }}>
+                <Text style={styles.sheetTitle}>Reading Appearance</Text>
+              </View>
+              <TouchableOpacity
+                style={styles.sheetCloseBtn}
+                onPress={() => setTypographyModalVisible(false)}
+              >
+                <Ionicons name="close" size={18} color={colors.muted} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView keyboardShouldPersistTaps="handled">
+              {/* Font Family Selection */}
+              <Text style={styles.settingSectionLabel}>TYPEFACE</Text>
+              <View style={styles.fontGrid}>
+                {READER_FONTS.map((font) => {
+                  const isSelected = font.id === readerFontId;
+                  return (
+                    <TouchableOpacity
+                      key={font.id}
+                      style={[
+                        styles.fontOptionCard,
+                        isSelected && styles.fontOptionCardSelected,
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isSelected }}
+                      onPress={() => handleSelectFont(font.id)}
+                    >
+                      <Text
+                        style={[
+                          styles.fontOptionPreview,
+                          { fontFamily: font.regular },
+                          isSelected && { color: "#FF6B35" },
+                        ]}
+                      >
+                        Aa
+                      </Text>
+                      <Text
+                        style={[
+                          styles.fontOptionName,
+                          isSelected && { color: "#FF6B35", fontFamily: "Syne-Bold" },
+                        ]}
+                      >
+                        {font.name}
+                      </Text>
+                      <Text style={styles.fontOptionCategory}>{font.category}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Font Size Adjuster */}
+              <Text style={styles.settingSectionLabel}>FONT SIZE</Text>
+              <View style={styles.sizeControlRow}>
+                <TouchableOpacity
+                  style={[styles.sizeStepBtn, fontSize <= 14 && styles.sizeStepBtnDisabled]}
+                  onPress={() => {
+                    setFontSize((f) => {
+                      const next = Math.max(14, f - 2);
+                      AsyncStorage.setItem("reader_font_size", next.toString());
+                      return next;
+                    });
+                  }}
+                  disabled={fontSize <= 14}
+                >
+                  <Text style={styles.sizeStepBtnLabel}>A-</Text>
+                </TouchableOpacity>
+
+                <View style={styles.sizeDisplayBox}>
+                  <Text style={styles.sizeDisplayText}>{fontSize}</Text>
+                </View>
+
+                <TouchableOpacity
+                  style={[styles.sizeStepBtn, fontSize >= 28 && styles.sizeStepBtnDisabled]}
+                  onPress={() => {
+                    setFontSize((f) => {
+                      const next = Math.min(28, f + 2);
+                      AsyncStorage.setItem("reader_font_size", next.toString());
+                      return next;
+                    });
+                  }}
+                  disabled={fontSize >= 28}
+                >
+                  <Text style={styles.sizeStepBtnLabel}>A+</Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* Line Spacing */}
+              <Text style={styles.settingSectionLabel}>LINE SPACING</Text>
+              <View style={styles.segmentRow}>
+                {(["compact", "standard", "relaxed"] as const).map((spacing) => (
+                  <TouchableOpacity
+                    key={spacing}
+                    style={[
+                      styles.segmentBtn,
+                      lineSpacing === spacing && styles.segmentBtnActive,
+                    ]}
+                    onPress={() => handleSelectLineSpacing(spacing)}
+                  >
+                    <Text
+                      style={[
+                        styles.segmentBtnText,
+                        lineSpacing === spacing && styles.segmentBtnTextActive,
+                      ]}
+                    >
+                      {spacing.charAt(0).toUpperCase() + spacing.slice(1)}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              {/* Verse Numbers Switch */}
+              <View style={styles.toggleRow}>
+                <View>
+                  <Text style={styles.toggleTitle}>Verse Numbers</Text>
+                  <Text style={styles.toggleSub}>Show superscripts beside verses</Text>
+                </View>
+                <TouchableOpacity
+                  style={[
+                    styles.togglePill,
+                    showVerseNumbers && styles.togglePillActive,
+                  ]}
+                  accessibilityRole="switch"
+                  accessibilityLabel="Verse numbers"
+                  accessibilityState={{ checked: showVerseNumbers }}
+                  onPress={handleToggleVerseNumbers}
+                >
+                  <View
+                    style={[
+                      styles.toggleCircle,
+                      showVerseNumbers && styles.toggleCircleActive,
+                    ]}
+                  />
+                </TouchableOpacity>
+              </View>
+            </ScrollView>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Translation Version Selector Sheet */}
+      <Modal
+        visible={translationModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setTranslationModalVisible(false)}
+      >
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setTranslationModalVisible(false)}
+        >
+          <TouchableOpacity activeOpacity={1} style={styles.typographySheet}>
+            <View style={styles.sheetHandle} />
+
+            <View style={styles.sheetHeaderRow}>
+              <View style={{ flex: 1, marginRight: 12 }}>
+                <Text style={styles.sheetTitle}>Bible Translation</Text>
+                <Text style={styles.translationSheetSub}>
+                  Switch version instantly
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={styles.sheetCloseBtn}
+                onPress={() => setTranslationModalVisible(false)}
+              >
+                <Ionicons name="close" size={18} color={colors.muted} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.translationList}>
+              {AVAILABLE_TRANSLATIONS.map((trans) => {
+                const isSelected = trans.id === activeTranslation;
+                return (
+                  <TouchableOpacity
+                    key={trans.id}
+                    style={[
+                      styles.translationCard,
+                      isSelected && styles.translationCardSelected,
+                    ]}
+                    onPress={() => handleSelectTranslation(trans.id)}
+                  >
+                    <View style={styles.translationCardLeft}>
+                      <View
+                        style={[
+                          styles.translationBadgeIcon,
+                          isSelected && styles.translationBadgeIconSelected,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.translationBadgeCode,
+                            isSelected && styles.translationBadgeCodeSelected,
+                          ]}
+                        >
+                          {trans.name}
+                        </Text>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <View style={styles.translationNameRow}>
+                          <Text
+                            style={[
+                              styles.translationFullName,
+                              isSelected && { color: "#FF6B35" },
+                            ]}
+                          >
+                            {trans.fullName}
+                          </Text>
+                          <Text style={styles.translationYear}>{trans.year}</Text>
+                        </View>
+                        <Text style={styles.translationDesc} numberOfLines={2}>
+                          {trans.description}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View style={styles.translationRadio}>
+                      {isSelected ? (
+                        <Ionicons name="checkmark-circle" size={22} color="#FF6B35" />
+                      ) : (
+                        <Ionicons name="ellipse-outline" size={22} color={colors.border} />
+                      )}
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
+
       {/* Note Creator Modal */}
       <Modal visible={noteModal} transparent animationType="slide">
         <KeyboardAvoidingView
@@ -717,8 +1064,11 @@ function makeStyles(c: AppColors) {
   return StyleSheet.create({
     container: { flex: 1, backgroundColor: c.background },
     headerFontBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
       paddingHorizontal: 9,
-      paddingVertical: 4,
+      paddingVertical: 4.5,
       borderRadius: 8,
       backgroundColor: c.background,
       borderWidth: 1,
@@ -735,6 +1085,19 @@ function makeStyles(c: AppColors) {
     },
     translationBadgeText: { fontFamily: "Syne-Bold", fontSize: 11, color: "#FF6B35" },
     content: { paddingHorizontal: 20, paddingVertical: 16, paddingBottom: 80 },
+    readerStatus: { color: c.text, fontFamily: "DMSans-Medium", fontSize: 14 },
+    markAsRead: {
+      alignSelf: "flex-start",
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      backgroundColor: c.surface,
+      borderColor: c.border,
+      borderWidth: 1,
+      borderRadius: 12,
+      padding: 12,
+      marginTop: 16,
+    },
     verseRow: {
       flexDirection: "row",
       flexWrap: "wrap",
@@ -759,7 +1122,7 @@ function makeStyles(c: AppColors) {
       fontSize: 11,
       color: "#FF6B35",
     },
-    verseText: { fontFamily: "Lora-Regular", color: c.text, lineHeight: 28, flex: 1 },
+    verseText: { color: c.text, flex: 1 },
     verseActions: {
       width: "100%",
       marginTop: 12,
@@ -779,19 +1142,15 @@ function makeStyles(c: AppColors) {
     clearHighlightBtn: { padding: 4, marginLeft: 4 },
     actionRow: {
       flexDirection: "row",
-      justifyContent: "space-between",
+      justifyContent: "space-around",
       alignItems: "center",
-      paddingHorizontal: 4,
+      paddingTop: 4,
     },
-    actionBtn: {
-      alignItems: "center",
-      gap: 6,
-      flex: 1,
-    },
+    actionBtn: { alignItems: "center", gap: 4 },
     actionIconBox: {
-      width: 40,
-      height: 40,
-      borderRadius: 12,
+      width: 36,
+      height: 36,
+      borderRadius: 10,
       justifyContent: "center",
       alignItems: "center",
       borderWidth: 1,
@@ -863,6 +1222,201 @@ function makeStyles(c: AppColors) {
       alignItems: "center",
     },
     modalSaveText: { fontFamily: "Syne-Bold", fontSize: 14, color: "#fff" },
+
+    // Typography Appearance Sheet
+    typographySheet: {
+      backgroundColor: c.surface,
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      padding: 22,
+      paddingBottom: 36,
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+    },
+    appearanceSheet: { maxHeight: "90%" },
+    sheetHandle: {
+      width: 38,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: c.border,
+      alignSelf: "center",
+      marginBottom: 16,
+    },
+    sheetHeaderRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 18,
+    },
+    sheetTitle: {
+      fontFamily: "Syne-Bold",
+      fontSize: 18,
+      color: c.text,
+    },
+    sheetCloseBtn: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      backgroundColor: c.background,
+      justifyContent: "center",
+      alignItems: "center",
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    settingSectionLabel: {
+      fontFamily: "DMSans-Medium",
+      fontSize: 11,
+      color: c.muted,
+      letterSpacing: 1,
+      marginTop: 14,
+      marginBottom: 10,
+    },
+    fontGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      justifyContent: "space-between",
+      gap: 8,
+    },
+    fontOptionCard: {
+      width: "48%",
+      backgroundColor: c.background,
+      borderRadius: 12,
+      padding: 10,
+      alignItems: "center",
+      borderWidth: 1.5,
+      borderColor: c.border,
+    },
+    fontOptionCardSelected: {
+      borderColor: "#FF6B35",
+      backgroundColor: "#FF6B3512",
+    },
+    fontOptionPreview: {
+      fontSize: 22,
+      color: c.text,
+      marginBottom: 4,
+    },
+    fontOptionName: {
+      fontFamily: "DMSans-Medium",
+      fontSize: 12,
+      color: c.text,
+      textAlign: "center",
+    },
+    fontOptionCategory: {
+      fontFamily: "DMSans-Regular",
+      fontSize: 9.5,
+      color: c.muted,
+      marginTop: 2,
+      textAlign: "center",
+    },
+    sizeControlRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      backgroundColor: c.background,
+      borderRadius: 14,
+      padding: 6,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    sizeStepBtn: {
+      flex: 1,
+      paddingVertical: 10,
+      borderRadius: 10,
+      backgroundColor: c.surface,
+      alignItems: "center",
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    sizeStepBtnDisabled: {
+      opacity: 0.4,
+    },
+    sizeStepBtnLabel: {
+      fontFamily: "Syne-Bold",
+      fontSize: 15,
+      color: "#FF6B35",
+    },
+    sizeDisplayBox: {
+      paddingHorizontal: 16,
+      alignItems: "center",
+    },
+    sizeDisplayText: {
+      fontFamily: "Syne-Bold",
+      fontSize: 16,
+      color: c.text,
+    },
+    segmentRow: {
+      flexDirection: "row",
+      backgroundColor: c.background,
+      borderRadius: 12,
+      padding: 4,
+      gap: 4,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    segmentBtn: {
+      flex: 1,
+      paddingVertical: 9,
+      borderRadius: 8,
+      alignItems: "center",
+    },
+    segmentBtnActive: {
+      backgroundColor: c.surface,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: 0.15,
+      shadowRadius: 3,
+      elevation: 2,
+    },
+    segmentBtnText: {
+      fontFamily: "DMSans-Medium",
+      fontSize: 12,
+      color: c.muted,
+    },
+    segmentBtnTextActive: {
+      color: "#FF6B35",
+      fontFamily: "Syne-Bold",
+    },
+    toggleRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginTop: 18,
+      paddingTop: 16,
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+    },
+    toggleTitle: {
+      fontFamily: "Syne-Bold",
+      fontSize: 14,
+      color: c.text,
+    },
+    toggleSub: {
+      fontFamily: "DMSans-Regular",
+      fontSize: 11.5,
+      color: c.muted,
+      marginTop: 2,
+    },
+    togglePill: {
+      width: 48,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: c.border,
+      padding: 2,
+      justifyContent: "center",
+    },
+    togglePillActive: {
+      backgroundColor: "#FF6B35",
+    },
+    toggleCircle: {
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      backgroundColor: "#fff",
+    },
+    toggleCircleActive: {
+      transform: [{ translateX: 20 }],
+    },
+
     chapterNav: {
       flexDirection: "row",
       justifyContent: "space-between",
@@ -922,5 +1476,85 @@ function makeStyles(c: AppColors) {
       backgroundColor: "#06D6A0",
     },
     planCompanionBtnText: { fontFamily: "Syne-Bold", fontSize: 13, color: "#fff" },
+
+    // Translation Selector Sheet
+    translationSheetSub: {
+      fontFamily: "DMSans-Regular",
+      fontSize: 12.5,
+      color: c.muted,
+      marginTop: 2,
+    },
+    translationList: {
+      gap: 10,
+      marginTop: 10,
+    },
+    translationCard: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      backgroundColor: c.background,
+      borderRadius: 14,
+      padding: 14,
+      borderWidth: 1.5,
+      borderColor: c.border,
+    },
+    translationCardSelected: {
+      borderColor: "#FF6B35",
+      backgroundColor: "#FF6B3510",
+    },
+    translationCardLeft: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      flex: 1,
+      marginRight: 10,
+    },
+    translationBadgeIcon: {
+      width: 44,
+      height: 44,
+      borderRadius: 12,
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    translationBadgeIconSelected: {
+      borderColor: "#FF6B3588",
+      backgroundColor: "#FF6B3522",
+    },
+    translationBadgeCode: {
+      fontFamily: "Syne-Bold",
+      fontSize: 13,
+      color: c.text,
+    },
+    translationBadgeCodeSelected: {
+      color: "#FF6B35",
+    },
+    translationNameRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      marginBottom: 2,
+    },
+    translationFullName: {
+      fontFamily: "Syne-Bold",
+      fontSize: 14,
+      color: c.text,
+    },
+    translationYear: {
+      fontFamily: "DMSans-Regular",
+      fontSize: 11,
+      color: c.muted,
+    },
+    translationDesc: {
+      fontFamily: "DMSans-Regular",
+      fontSize: 11.5,
+      color: c.muted,
+      lineHeight: 16,
+    },
+    translationRadio: {
+      marginLeft: 4,
+    },
   });
 }

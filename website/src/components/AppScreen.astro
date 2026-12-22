@@ -1,0 +1,11 @@
+---
+interface Props {
+  image: string;
+  alt: string;
+  priority?: boolean;
+}
+const { image, alt, priority = false } = Astro.props;
+---
+<div class="phone">
+  <img src={image} alt={alt} width="620" height="1268" loading={priority ? "eager" : "lazy"} decoding="async" />
+</div>

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Zoe",
     "slug": "zoe-bible",
-    "version": "1.0.0",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "zoebible",
@@ -11,7 +11,7 @@
     "splash": {
       "image": "./assets/images/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#0F0F14"
     },
     "ios": {
       "supportsTablet": true
@@ -19,11 +19,12 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#0F0F14"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
-      "package": "com.nyandiekdev.zoebible"
+      "package": "com.nyandiekdev.zoebible",
+      "versionCode": 4
     },
     "web": {
       "bundler": "metro",

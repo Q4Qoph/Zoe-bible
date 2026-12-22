@@ -1,16 +1,18 @@
 import { READING_PLANS, ReadingPlan } from "@/constants/readingPlans";
 import { Ionicons } from "@expo/vector-icons";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState, useMemo } from "react";
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useEffect, useState, useMemo } from "react";
 import {
   Alert,
-  ScrollView,
+  Image,
+  FlatList,
   StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { AppColors } from "../../constants/theme";
 import { useTheme } from "../../src/contexts/ThemeContext";
 import { useUserDatabase } from "../../src/db/UserDatabaseContext";
@@ -41,7 +43,6 @@ export default function PlanDetailScreen() {
     const found = READING_PLANS.find((p) => p.id === planId);
     if (found) {
       setPlan(found);
-      loadProgress(planId);
     } else {
       getCustomPlan(userDb, planId)
         .then((row) => {
@@ -56,7 +57,6 @@ export default function PlanDetailScreen() {
               duration: `${JSON.parse(row.days).length} days`,
               days: JSON.parse(row.days),
             });
-            loadProgress(planId);
           }
         })
         .catch(() => {
@@ -65,18 +65,24 @@ export default function PlanDetailScreen() {
     }
   }, [planId]);
 
-  const loadProgress = async (id: string) => {
-    const [rows, enrolled] = await Promise.all([
-      getProgress(userDb, id),
-      isPlanEnrolled(userDb, id),
-    ]);
-    const map: Record<string, boolean> = {};
-    rows.forEach((r) => {
-      map[`${r.day}-${r.book_id}-${r.chapter}`] = r.completed === 1;
-    });
-    setProgress(map);
-    setIsEnrolled(enrolled || rows.length > 0);
-  };
+  useFocusEffect(
+    useCallback(() => {
+      if (!planId) return;
+      let focused = true;
+      Promise.all([getProgress(userDb, planId), isPlanEnrolled(userDb, planId)])
+        .then(([rows, enrolled]) => {
+          if (!focused) return;
+          const map: Record<string, boolean> = {};
+          rows.forEach((row) => {
+            map[`${row.day}-${row.book_id}-${row.chapter}`] = row.completed === 1;
+          });
+          setProgress(map);
+          setIsEnrolled(enrolled || rows.length > 0);
+        })
+        .catch((error) => console.warn("Could not load plan progress", error));
+      return () => { focused = false; };
+    }, [planId, userDb])
+  );
 
   const handleEnroll = async () => {
     if (!plan) return;
@@ -197,106 +203,186 @@ export default function PlanDetailScreen() {
         backgroundColor={colors.background}
       />
       <Stack.Screen options={{ title: plan.name }} />
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {/* Hero Card */}
-        <View style={[styles.hero, { backgroundColor: plan.color + "16", borderColor: plan.color + "33" }]}>
-          <Text style={styles.heroIcon}>{plan.icon}</Text>
-          <Text style={styles.heroName}>{plan.name}</Text>
-          <Text style={styles.heroDesc}>{plan.description}</Text>
-          <View style={styles.heroBadges}>
-            <View style={styles.badge}>
-              <Ionicons name="calendar-outline" size={13} color={plan.color} />
-              <Text style={[styles.badgeText, { color: plan.color }]}>{plan.duration}</Text>
-            </View>
-            <View style={styles.badge}>
-              <Ionicons name="book-outline" size={13} color={plan.color} />
-              <Text style={[styles.badgeText, { color: plan.color }]}>{totalChapters} chapters</Text>
-            </View>
-          </View>
-        </View>
+      <FlatList
+        data={plan.days}
+        keyExtractor={(day) => day.day.toString()}
+        initialNumToRender={4}
+        windowSize={5}
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+        ListHeaderComponent={(
+          <>
+            {/* Hero Card with Cover Image */}
+            <View style={[styles.hero, { borderColor: plan.color + "33" }]}>
+              {plan.imageSource ? (
+                <>
+                  <Image
+                    source={plan.imageSource}
+                    style={StyleSheet.absoluteFillObject}
+                    resizeMode="cover"
+                  />
+                  <LinearGradient
+                    colors={["rgba(10, 15, 28, 0.45)", "rgba(5, 8, 16, 0.88)"]}
+                    style={StyleSheet.absoluteFillObject}
+                  />
+                </>
+              ) : (
+                <View
+                  style={[
+                    StyleSheet.absoluteFillObject,
+                    { backgroundColor: plan.color + "16" },
+                  ]}
+                />
+              )}
 
-        {/* Progress Card */}
-        {isEnrolled && (
-          <View style={styles.progressCard}>
-            <View style={styles.progressTop}>
-              <Text style={styles.progressLabel}>Overall Progress</Text>
-              <Text style={[styles.progressPct, { color: percent === 100 ? "#06D6A0" : plan.color }]}>
-                {percent}%
+              <Text style={styles.heroIcon}>{plan.icon}</Text>
+              <Text style={[styles.heroName, plan.imageSource && { color: "#FFFFFF" }]}>
+                {plan.name}
               </Text>
-            </View>
-            <View style={styles.progressBar}>
-              <View
+              <Text
                 style={[
-                  styles.progressFill,
-                  { width: `${percent}%` as any, backgroundColor: percent === 100 ? "#06D6A0" : plan.color },
+                  styles.heroDesc,
+                  plan.imageSource && { color: "rgba(255, 255, 255, 0.88)" },
                 ]}
-              />
-            </View>
-            <Text style={styles.progressSub}>
-              {completedCount} of {totalChapters} chapters completed
-            </Text>
-          </View>
-        )}
-
-        {/* 100% Completion Celebration */}
-        {percent === 100 && (
-          <View style={styles.celebrationCard}>
-            <Text style={styles.celebrationIcon}>🏆</Text>
-            <Text style={styles.celebrationTitle}>Plan Completed!</Text>
-            <Text style={styles.celebrationSub}>
-              Praise God! You have finished all readings in {plan.name}.
-            </Text>
-          </View>
-        )}
-
-        {/* Today's Reading Target (If enrolled and not finished) */}
-        {isEnrolled && activeDay && percent < 100 && nextReading && (
-          <View style={[styles.targetCard, { borderColor: plan.color + "55" }]}>
-            <View style={styles.targetHeader}>
-              <View style={[styles.targetTag, { backgroundColor: plan.color + "22" }]}>
-                <Ionicons name="flash" size={12} color={plan.color} />
-                <Text style={[styles.targetTagText, { color: plan.color }]}>TODAY'S TARGET</Text>
+              >
+                {plan.description}
+              </Text>
+              <View style={styles.heroBadges}>
+                <View
+                  style={[
+                    styles.badge,
+                    plan.imageSource && {
+                      backgroundColor: "rgba(255, 255, 255, 0.18)",
+                      borderColor: "rgba(255, 255, 255, 0.2)",
+                      borderWidth: 1,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="calendar-outline"
+                    size={13}
+                    color={plan.imageSource ? "#FFFFFF" : plan.color}
+                  />
+                  <Text
+                    style={[
+                      styles.badgeText,
+                      { color: plan.imageSource ? "#FFFFFF" : plan.color },
+                    ]}
+                  >
+                    {plan.duration}
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.badge,
+                    plan.imageSource && {
+                      backgroundColor: "rgba(255, 255, 255, 0.18)",
+                      borderColor: "rgba(255, 255, 255, 0.2)",
+                      borderWidth: 1,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="book-outline"
+                    size={13}
+                    color={plan.imageSource ? "#FFFFFF" : plan.color}
+                  />
+                  <Text
+                    style={[
+                      styles.badgeText,
+                      { color: plan.imageSource ? "#FFFFFF" : plan.color },
+                    ]}
+                  >
+                    {totalChapters} chapters
+                  </Text>
+                </View>
               </View>
-              <Text style={styles.targetDayTitle}>Day {activeDay.day}</Text>
             </View>
-            <Text style={styles.targetChapters}>
-              {activeDay.readings.map((r) => `${r.bookName} ${r.chapter}`).join(" • ")}
-            </Text>
-            <View style={styles.targetActions}>
-              <TouchableOpacity
-                style={[styles.startTodayBtn, { backgroundColor: plan.color }]}
-                onPress={() => openReaderWithPlan(activeDay.day, nextReading.bookId, nextReading.chapter)}
-              >
-                <Ionicons name="play-circle" size={18} color="#fff" />
-                <Text style={styles.startTodayText}>Read Day {activeDay.day}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.checkDayBtn}
-                onPress={() => handleCompleteDay(activeDay)}
-              >
-                <Ionicons name="checkmark-done-circle-outline" size={18} color={colors.muted} />
-                <Text style={styles.checkDayText}>Mark Day Done</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
 
-        {/* Enroll / Delete CTA */}
-        {!isEnrolled ? (
-          <TouchableOpacity style={[styles.enrollBtn, { backgroundColor: plan.color }]} onPress={handleEnroll}>
-            <Ionicons name="checkmark-circle" size={20} color="#fff" />
-            <Text style={styles.enrollBtnText}>Start This Plan</Text>
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity style={styles.deleteBtn} onPress={handleDelete}>
-            <Ionicons name="trash-outline" size={15} color="#FF6B35" />
-            <Text style={styles.deleteBtnText}>Remove Plan</Text>
-          </TouchableOpacity>
-        )}
+            {/* Progress Card */}
+            {isEnrolled && (
+              <View style={styles.progressCard}>
+                <View style={styles.progressTop}>
+                  <Text style={styles.progressLabel}>Overall Progress</Text>
+                  <Text style={[styles.progressPct, { color: percent === 100 ? "#06D6A0" : plan.color }]}>
+                    {percent}%
+                  </Text>
+                </View>
+                <View style={styles.progressBar}>
+                  <View
+                    style={[
+                      styles.progressFill,
+                      { width: `${percent}%` as any, backgroundColor: percent === 100 ? "#06D6A0" : plan.color },
+                    ]}
+                  />
+                </View>
+                <Text style={styles.progressSub}>
+                  {completedCount} of {totalChapters} chapters completed
+                </Text>
+              </View>
+            )}
 
-        {/* Schedule List */}
-        <Text style={styles.sectionTitle}>Reading Schedule</Text>
-        {plan.days.map((planDay) => {
+            {/* 100% Completion Celebration */}
+            {percent === 100 && (
+              <View style={styles.celebrationCard}>
+                <Text style={styles.celebrationIcon}>🏆</Text>
+                <Text style={styles.celebrationTitle}>Plan Completed!</Text>
+                <Text style={styles.celebrationSub}>
+                  Praise God! You have finished all readings in {plan.name}.
+                </Text>
+              </View>
+            )}
+
+            {/* Today's Reading Target (If enrolled and not finished) */}
+            {isEnrolled && activeDay && percent < 100 && nextReading && (
+              <View style={[styles.targetCard, { borderColor: plan.color + "55" }]}>
+                <View style={styles.targetHeader}>
+                  <View style={[styles.targetTag, { backgroundColor: plan.color + "22" }]}>
+                    <Ionicons name="flash" size={12} color={plan.color} />
+                    <Text style={[styles.targetTagText, { color: plan.color }]}>TODAY'S TARGET</Text>
+                  </View>
+                  <Text style={styles.targetDayTitle}>Day {activeDay.day}</Text>
+                </View>
+                <Text style={styles.targetChapters}>
+                  {activeDay.readings.map((r) => `${r.bookName} ${r.chapter}`).join(" • ")}
+                </Text>
+                <View style={styles.targetActions}>
+                  <TouchableOpacity
+                    style={[styles.startTodayBtn, { backgroundColor: plan.color }]}
+                    onPress={() => openReaderWithPlan(activeDay.day, nextReading.bookId, nextReading.chapter)}
+                  >
+                    <Ionicons name="play-circle" size={18} color="#fff" />
+                    <Text style={styles.startTodayText}>Read Day {activeDay.day}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.checkDayBtn}
+                    onPress={() => handleCompleteDay(activeDay)}
+                  >
+                    <Ionicons name="checkmark-done-circle-outline" size={18} color={colors.muted} />
+                    <Text style={styles.checkDayText}>Mark Day Done</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+
+            {/* Enroll / Delete CTA */}
+            {!isEnrolled ? (
+              <TouchableOpacity style={[styles.enrollBtn, { backgroundColor: plan.color }]} onPress={handleEnroll}>
+                <Ionicons name="checkmark-circle" size={20} color="#fff" />
+                <Text style={styles.enrollBtnText}>Start This Plan</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity style={styles.deleteBtn} onPress={handleDelete}>
+                <Ionicons name="trash-outline" size={15} color="#FF6B35" />
+                <Text style={styles.deleteBtnText}>Remove Plan</Text>
+              </TouchableOpacity>
+            )}
+
+            {/* Schedule List */}
+            <Text style={styles.sectionTitle}>Reading Schedule</Text>
+          </>
+        )}
+        renderItem={({ item: planDay }) => {
           const allDone = planDay.readings.every(
             (r) => progress[`${planDay.day}-${r.bookId}-${r.chapter}`]
           );
@@ -304,7 +390,6 @@ export default function PlanDetailScreen() {
 
           return (
             <View
-              key={planDay.day}
               style={[
                 styles.dayCard,
                 allDone && styles.dayCardDone,
@@ -388,8 +473,8 @@ export default function PlanDetailScreen() {
               })}
             </View>
           );
-        })}
-      </ScrollView>
+        }}
+      />
     </View>
   );
 }
@@ -398,10 +483,33 @@ function makeStyles(c: AppColors) {
   return StyleSheet.create({
     container: { flex: 1, backgroundColor: c.background },
     scroll: { padding: 20, paddingBottom: 60 },
-    hero: { borderRadius: 20, padding: 22, marginBottom: 16, borderWidth: 1, alignItems: "center" },
+    hero: {
+      borderRadius: 20,
+      padding: 22,
+      marginBottom: 16,
+      borderWidth: 1,
+      alignItems: "center",
+      overflow: "hidden",
+      position: "relative",
+    },
     heroIcon: { fontSize: 40, marginBottom: 10 },
-    heroName: { fontFamily: "Syne-Bold", fontSize: 22, color: c.text, textAlign: "center", marginBottom: 6 },
-    heroDesc: { fontFamily: "DMSans-Regular", fontSize: 13.5, color: c.muted, textAlign: "center", lineHeight: 20 },
+    heroName: {
+      fontFamily: "Syne-Bold",
+      fontSize: 22,
+      color: c.text,
+      textAlign: "center",
+      marginBottom: 6,
+      textShadowColor: "rgba(0, 0, 0, 0.4)",
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 3,
+    },
+    heroDesc: {
+      fontFamily: "DMSans-Regular",
+      fontSize: 13.5,
+      color: c.muted,
+      textAlign: "center",
+      lineHeight: 20,
+    },
     heroBadges: { flexDirection: "row", gap: 10, marginTop: 14 },
     badge: {
       flexDirection: "row",

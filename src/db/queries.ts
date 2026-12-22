@@ -78,44 +78,20 @@ export async function getVerse(
   );
 }
 
-// Get parallel translations for comparison (BSB, KJV, WEB) directly from SQLite DB
 export async function getComparativeTranslationsFromDb(
   db: SQLiteDatabase,
   bookId: number,
   chapter: number,
-  verse: number,
-  fallbackText?: string
-): Promise<{ BSB: string; KJV: string; WEB: string }> {
-  try {
-    const [bsb, kjv, web] = await Promise.all([
-      db.getFirstAsync<{ text: string }>(
-        'SELECT text FROM BSB_verses WHERE book_id = ? AND chapter = ? AND verse = ?',
-        [bookId, chapter, verse]
-      ),
-      db.getFirstAsync<{ text: string }>(
-        'SELECT text FROM KJV_verses WHERE book_id = ? AND chapter = ? AND verse = ?',
-        [bookId, chapter, verse]
-      ),
-      db.getFirstAsync<{ text: string }>(
-        'SELECT text FROM WEB_verses WHERE book_id = ? AND chapter = ? AND verse = ?',
-        [bookId, chapter, verse]
-      ),
-    ]);
-
-    const bsbText = bsb?.text || fallbackText || '';
-    return {
-      BSB: bsbText,
-      KJV: kjv?.text || bsbText,
-      WEB: web?.text || bsbText,
-    };
-  } catch {
-    const defaultText = fallbackText || '';
-    return {
-      BSB: defaultText,
-      KJV: defaultText,
-      WEB: defaultText,
-    };
-  }
+  verse: number
+): Promise<Record<TranslationId, string | null>> {
+  const results = await Promise.allSettled([
+    getVerse(db, bookId, chapter, verse, "BSB"),
+    getVerse(db, bookId, chapter, verse, "KJV"),
+    getVerse(db, bookId, chapter, verse, "WEB"),
+  ]);
+  const text = (result: PromiseSettledResult<ChapterVerse | null>) =>
+    result.status === "fulfilled" ? result.value?.text || null : null;
+  return { BSB: text(results[0]), KJV: text(results[1]), WEB: text(results[2]) };
 }
 
 export type SearchFacet =

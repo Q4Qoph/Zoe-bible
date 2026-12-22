@@ -20,7 +20,6 @@ import {
 } from "../src/data/crossReferences";
 import {
   findStrongsForVerse,
-  STRONGS_LEXICON,
   StrongsEntry,
 } from "../src/data/strongsLexicon";
 import { SQLiteDatabase } from "expo-sqlite";
@@ -61,18 +60,7 @@ export default function StudyDrawer({
   useEffect(() => {
     if (!verse || !visible) return;
 
-    // Load Strong's lexicon entries
-    const entries = findStrongsForVerse(verse.text);
-    // If no specific match was found, provide general theological roots
-    if (entries.length === 0) {
-      const isNT = verse.book_id >= 40;
-      const defaults = isNT
-        ? [STRONGS_LEXICON.G26, STRONGS_LEXICON.G5485, STRONGS_LEXICON.G4102]
-        : [STRONGS_LEXICON.H7965, STRONGS_LEXICON.H2617, STRONGS_LEXICON.H1254];
-      setStrongsEntries(defaults.filter(Boolean));
-    } else {
-      setStrongsEntries(entries);
-    }
+    setStrongsEntries(findStrongsForVerse(verse.text));
 
     // Load Cross-references
     const rawRefs = getVerseCrossReferences(verse.book_id, verse.chapter, verse.verse);
@@ -229,8 +217,11 @@ export default function StudyDrawer({
             ) : (
               <View>
                 <Text style={styles.lexiconSubtitle}>
-                  Original Greek & Hebrew Lexical Root Words
+                  Related word-study entries
                 </Text>
+                {strongsEntries.length === 0 && (
+                  <Text style={styles.lexiconSubtitle}>No related entries for this verse.</Text>
+                )}
                 {strongsEntries.map((entry) => (
                   <View key={entry.strongId} style={styles.lexiconCard}>
                     <View style={styles.lexiconHeader}>

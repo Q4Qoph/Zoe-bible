@@ -22,19 +22,25 @@ export default function ParallelTranslationModal({
   const { colors } = useTheme();
   const styles = makeStyles(colors);
 
-  const [parallelVerses, setParallelVerses] = useState<{ BSB: string; KJV: string; WEB: string }>({
-    BSB: "",
-    KJV: "",
-    WEB: "",
-  });
+  const [comparison, setComparison] = useState<{
+    reference: string;
+    translations: Awaited<ReturnType<typeof getComparativeTranslationsFromDb>>;
+  } | null>(null);
+  const reference = verse ? `${verse.book_id}:${verse.chapter}:${verse.verse}` : null;
 
   useEffect(() => {
-    if (visible && verse) {
-      getComparativeTranslationsFromDb(db, verse.book_id, verse.chapter, verse.verse, verse.text).then(
-        setParallelVerses
-      );
-    }
-  }, [visible, verse, db]);
+    if (!visible || !verse || !reference) return;
+    let current = true;
+    getComparativeTranslationsFromDb(db, verse.book_id, verse.chapter, verse.verse).then((translations) => {
+      if (current) setComparison({ reference, translations });
+    });
+    return () => {
+      current = false;
+      setComparison(null);
+    };
+  }, [visible, verse, reference, db]);
+
+  const parallelVerses = comparison?.reference === reference ? comparison?.translations : null;
 
   if (!verse) return null;
 
@@ -59,8 +65,9 @@ export default function ParallelTranslationModal({
           </View>
 
           <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-            {AVAILABLE_TRANSLATIONS.map((t) => {
-              const text = parallelVerses[t.id] || verse.text;
+            {!parallelVerses && <Text style={styles.verseText}>Loading translations…</Text>}
+            {parallelVerses && AVAILABLE_TRANSLATIONS.map((t) => {
+              const text = parallelVerses[t.id];
               return (
                 <View key={t.id} style={styles.translationCard}>
                   <View style={styles.cardHeader}>
@@ -72,7 +79,7 @@ export default function ParallelTranslationModal({
                     </View>
                     <Text style={styles.yearText}>{t.year}</Text>
                   </View>
-                  <Text style={styles.verseText}>"{text}"</Text>
+                  <Text style={styles.verseText}>{text ? `“${text}”` : "Verse unavailable in this translation."}</Text>
                   <Text style={styles.descText}>{t.description}</Text>
                 </View>
               );
