@@ -1,5 +1,6 @@
 ---
-import { navigation, site } from "../site";
+import { playUrl } from "../play";
+import { site } from "../site";
 import "../styles.css";
 
 interface Props {
@@ -7,8 +8,18 @@ interface Props {
   description: string;
 }
 const { title, description } = Astro.props;
-const previewImage = new URL("/images/alpine.jpg", Astro.site ?? Astro.url).href;
+const navigation = [
+  { href: "/#features", label: "Features" },
+  { href: "/support/", label: "Help" },
+];
+const previewImage = new URL("/images/alpine.jpg", Astro.site ?? Astro.url)
+  .href;
+// Only set once `site` is in astro.config, so it never points at localhost
+const canonical = Astro.site && new URL(Astro.url.pathname, Astro.site).href;
+const privacyUrl =
+  "https://www.termsfeed.com/live/e878fd26-500f-4ee5-92fa-f3e12fcc03c5";
 ---
+
 <!doctype html>
 <html lang="en">
   <head>
@@ -16,6 +27,8 @@ const previewImage = new URL("/images/alpine.jpg", Astro.site ?? Astro.url).href
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    {canonical && <link rel="canonical" href={canonical} />}
+    {canonical && <meta property="og:url" content={canonical} />}
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={site.name} />
     <meta property="og:title" content={title} />
@@ -25,7 +38,9 @@ const previewImage = new URL("/images/alpine.jpg", Astro.site ?? Astro.url).href
     <link rel="icon" href="/images/zoe-icon.png" type="image/png" />
   </head>
   <body>
-    <a class="skip" href="#main">Skip to content</a>
+    <a class="skip" href="#main">
+      Skip to content
+    </a>
     <header class="site-header">
       <div class="shell header">
         <a class="brand" href="/">
@@ -33,14 +48,128 @@ const previewImage = new URL("/images/alpine.jpg", Astro.site ?? Astro.url).href
           {site.name}
         </a>
         <nav aria-label="Main navigation">
-          {navigation.map(({ href, label }) => <a href={href} aria-current={Astro.url.pathname === href ? "page" : undefined}>{label}</a>)}
+          {navigation.map(({ href, label }) => (
+            <a
+              href={href}
+              aria-current={Astro.url.pathname === href ? "page" : undefined}
+            >
+              {label}
+            </a>
+          ))}
         </nav>
+        <a class="button header-cta" href={playUrl("header")}>
+          Get the app
+        </a>
       </div>
     </header>
-    <main id="main"><slot /></main>
-    <footer class="shell footer">
-      <a class="brand" href="/">{site.name}</a>
-      <a href="/support/">Help &amp; feedback</a>
+    <main id="main">
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <div class="shell grid">
+        <div class="about">
+          <a class="brand" href="/">
+            <img src="/images/zoe-icon.png" width="42" height="42" alt="" />
+            {site.name}
+          </a>
+          <p>Zoe means life. A little more time in the Word.</p>
+        </div>
+        <nav aria-label="Explore">
+          <h2>Explore</h2>
+          <a href="/#features">Features</a>
+          <a href={playUrl("site_footer")}>Get the app</a>
+          <a href={site.supportUrl}>Support Zoe</a>
+        </nav>
+        <nav aria-label="Help and legal">
+          <h2>Help</h2>
+          <a href="/support/">Help &amp; questions</a>
+          <a href={`mailto:${site.supportEmail}`}>Email us</a>
+          <a href={privacyUrl}>Privacy policy</a>
+        </nav>
+        <p class="legal">
+          © {new Date().getFullYear()} {site.name}. Google Play is a trademark
+          of Google LLC.
+        </p>
+      </div>
     </footer>
   </body>
 </html>
+
+<style>
+  :global(html) {
+    scroll-padding-top: 5rem;
+  }
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #fffcf6;
+  }
+  .header {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .header nav {
+    margin-left: auto;
+  }
+  .header-cta {
+    min-height: 2.75rem;
+    padding: 0.4rem 0.8rem;
+    white-space: nowrap;
+  }
+  @media (max-width: 30rem) {
+    .header nav a[href="/#features"] {
+      display: none;
+    }
+  }
+  .site-footer {
+    background: #f6eee2;
+    border-top: 1px solid var(--border);
+    padding-block: 2.5rem 1.5rem;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr;
+    gap: 1.5rem;
+  }
+  .site-footer nav {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .site-footer h2 {
+    font:
+      700 1rem system-ui,
+      sans-serif;
+    letter-spacing: 0;
+    margin-bottom: 0.25rem;
+  }
+  .site-footer a {
+    text-decoration: none;
+  }
+  .site-footer nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+  .site-footer nav a:hover {
+    text-decoration: underline;
+  }
+  .legal {
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--border);
+    padding-top: 1rem;
+    margin: 0;
+    font-size: 0.9rem;
+  }
+  @media (max-width: 45rem) {
+    .grid {
+      grid-template-columns: 1fr 1fr;
+    }
+    .about {
+      grid-column: 1 / -1;
+    }
+  }
+</style>

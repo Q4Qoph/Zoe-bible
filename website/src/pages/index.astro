@@ -1,32 +1,179 @@
 ---
-import SiteLayout from "../layouts/SiteLayout.astro";
 import AndroidAction from "../components/AndroidAction.astro";
 import AppScreen from "../components/AppScreen.astro";
+import Faq from "../components/Faq.astro";
+import SiteLayout from "../layouts/SiteLayout.astro";
+import { storeUrl } from "../play";
+
+// Confirm this matches the released build before deploying
+const translations = "BSB, KJV, and WEB";
+
+const features = [
+  [
+    "Stay a little longer",
+    "Begin with the verse of the day, then read on. A few more minutes can become a habit, and your streak helps you keep it.",
+  ],
+  [
+    "Follow along during service",
+    "Type a reference like John 3:16 and go straight there. Search a word when you can’t remember where a verse is.",
+  ],
+  [
+    "Hold on to what speaks to you",
+    "Open a session to keep sermon or Bible study notes with their verses. Highlight, bookmark, and return to them any time.",
+  ],
+  [
+    "Pass the Word on",
+    "Share a verse with a friend, your family, or your fellowship group. It may be just what someone needs today.",
+  ],
+  [
+    "Know what to read next",
+    `Pick a plan: a one-week start, Proverbs in 31 days, Psalms or the New Testament in 30. Compare ${translations} as you go.`,
+  ],
+];
+
+const faqs = [
+  ["Is Zoe Bible free?", "Yes. Zoe is free to use and has no ads."],
+  [
+    "Does it use my data?",
+    "Only to download it, and when you choose to share. Reading and search work offline.",
+  ],
+  [
+    "Do you collect my information?",
+    "No. Zoe’s Google Play listing declares that no data is collected or shared.",
+  ],
+  [
+    "Which phones does it work on?",
+    "Zoe is available for Android phones through Google Play.",
+  ],
+];
+
+const schema = {
+  "@context": "https://schema.org",
+  "@type": "MobileApplication",
+  name: "Zoe Bible",
+  operatingSystem: "Android",
+  applicationCategory: "ReferenceApplication",
+  downloadUrl: storeUrl,
+  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+};
 ---
-<SiteLayout title="Zoe Bible — Read, study, and reflect offline" description="Carry three Bible translations on your Android phone. Find passages, keep notes, and build a daily reading habit with Zoe Bible.">
+
+<SiteLayout
+  title="Zoe Bible — Free offline Bible app with notes"
+  description="Spend a little more time in the Word. Read offline, find verses quickly during service, keep notes, and share. Free, with no ads."
+>
   <section class="hero">
     <div class="shell hero-inner">
       <div class="intro">
-        <h1><span>Read, study, and</span> <em>reflect offline.</em></h1>
-        <p>Carry Scripture with you. Find a passage, save a thought, and make time to read each day.</p>
-        <AndroidAction />
+        <h1>
+          <span>A little more time</span> <em>in the Word.</em>
+        </h1>
+        <p>
+          Zoe means life. Keep Scripture close: read it, note it, and share it.
+        </p>
+        <AndroidAction campaign="hero" qr />
+        <ul class="trust">
+          <li>Free</li>
+          <li>No ads</li>
+          <li>Works offline</li>
+        </ul>
       </div>
       <div class="hero-image">
-        <AppScreen image="/images/home-phone.webp" alt="Zoe Bible Home screen showing the reading streak and Verse of the Day." priority />
+        <AppScreen
+          image="/images/home-phone.webp"
+          alt="Zoe Bible Home screen showing the reading streak and Verse of the Day."
+          priority
+        />
       </div>
     </div>
   </section>
-  <section class="shell features" id="features" aria-labelledby="features-title">
+
+  <section
+    class="shell features"
+    id="features"
+    aria-labelledby="features-title"
+  >
     <div class="feature-image">
-      <AppScreen image="/images/reader-phone.webp" alt="Zoe’s dark-mode reader showing Psalm 119, a highlighted verse, and the Mark as read button." />
+      <AppScreen
+        image="/images/reader-phone.webp"
+        alt="Zoe’s dark-mode reader showing Psalm 119, a highlighted verse, and the Mark as read button."
+      />
     </div>
     <div>
-      <h2 id="features-title">From one verse to a daily habit</h2>
+      <h2 id="features-title">With you in service and every day</h2>
       <dl class="feature-list">
-        <div><dt>Find the passage you need</dt><dd>Jump to a reference or search by keyword. Read and compare BSB, KJV, and WEB offline.</dd></div>
-        <div><dt>Keep your thoughts with the text</dt><dd>Write verse notes, highlight passages, and return to your bookmarks from the Library.</dd></div>
-        <div><dt>Make time for Scripture</dt><dd>Start with the daily verse, follow a reading plan, or mark a chapter as read to build your streak.</dd></div>
+        {features.map(([term, detail]) => (
+          <div>
+            <dt>{term}</dt>
+            <dd>{detail}</dd>
+          </div>
+        ))}
       </dl>
     </div>
   </section>
+
+  <div class="shell">
+    <Faq title="Questions, answered" items={faqs}>
+      <p>
+        Still wondering about something? <a href="/support/">Get help</a>
+      </p>
+    </Faq>
+  </div>
+
+  <section class="shell closing" aria-labelledby="get-title">
+    <h2 id="get-title">Start with today’s verse</h2>
+    <p>
+      “I am come that they might have life, and that they might have it more
+      abundantly.” (John 10:10, KJV)
+    </p>
+    <AndroidAction campaign="footer" qr />
+  </section>
+
+  <script type="application/ld+json" set:html={JSON.stringify(schema)} />
 </SiteLayout>
+
+<style>
+  .trust {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1.25rem;
+    list-style: none;
+    padding: 0;
+    margin: 1rem 0 0;
+    font-weight: 650;
+  }
+  .trust li::before {
+    content: "✓ ";
+    color: var(--accent);
+  }
+  .closing {
+    margin-block: 3rem;
+    padding: 3rem 1.5rem;
+    border-radius: 1.2rem;
+    text-align: center;
+    background: var(--accent);
+    color: #fffdf9;
+  }
+  .closing p {
+    color: #fffdf9;
+    max-width: 34rem;
+    margin: 1rem auto 1.5rem;
+  }
+  .closing :global(.button) {
+    background: #fffdf9;
+    color: var(--accent);
+  }
+  .closing :global(.button:focus-visible) {
+    outline-color: #fffdf9;
+  }
+  .closing :global(.button:hover) {
+    background: #f6eee2;
+  }
+  .closing :global(.qr) {
+    justify-content: center;
+  }
+  .closing :global(.qr p) {
+    color: #fffdf9;
+    margin: 0;
+  }
+</style>

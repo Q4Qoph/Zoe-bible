@@ -1,28 +1,66 @@
 ---
+import Faq from "../components/Faq.astro";
 import SiteLayout from "../layouts/SiteLayout.astro";
 import { site } from "../site";
 
 const actions = [
-  { label: "Ask for help", subject: "Zoe Bible help", description: "Get help using Zoe Bible." },
-  { label: "Suggest an improvement", subject: "Zoe Bible suggestion", description: "Tell us what would make Zoe more useful to you." },
+  {
+    label: "Ask for help",
+    subject: "Zoe Bible help",
+    description:
+      "Stuck on something? Tell us, and we’ll help you find your way.",
+  },
+  {
+    label: "Share an idea",
+    subject: "Zoe Bible suggestion",
+    description:
+      "What would help you spend more time in the Word? We’d love to hear it.",
+  },
   {
     label: "Report a problem",
     subject: "Zoe Bible bug report",
-    description: "Tell us what happened so we can investigate.",
+    description:
+      "Something not working? Tell us what happened so we can look into it.",
     body: "Zoe version:\r\nAndroid version:\r\nSteps to reproduce:\r\nWhat happened:\r\nWhat I expected:\r\n",
   },
 ];
 const questions = [
-  { question: "Can I read offline?", answer: "Yes. Zoe includes the BSB, KJV, and WEB translations for offline reading." },
-  { question: "How do I find a verse?", answer: "Open Search and enter a reference like John 3:16 or a keyword." },
-  { question: "How do I export my notes?", answer: "Open Settings, then Backup & Export. Select Export Study Notebook to save your notes as Markdown." },
+  {
+    question: "Can I read without data?",
+    answer:
+      "Yes. The BSB, KJV, and WEB translations are included, so you can read and search offline.",
+  },
+  {
+    question: "How do I find a verse quickly?",
+    answer:
+      "Open Search and type a reference like John 3:16, or a word you remember from the verse.",
+  },
+  {
+    question: "Can I take notes during service?",
+    answer:
+      "Yes. Start a session to keep your notes and verses together, then come back to them later in the week.",
+  },
+  {
+    question: "How do I save a copy of my notes?",
+    answer:
+      "Open Settings, then Backup & Export. Select Export Study Notebook to save your notes as Markdown.",
+  },
 ];
 ---
-<SiteLayout title="Help & feedback — Zoe Bible" description="Get help with Zoe Bible, send feedback, or report a problem.">
+
+<SiteLayout
+  title="Help & feedback — Zoe Bible"
+  description="Get help with Zoe Bible, share an idea, or report a problem."
+>
   <section class="hero">
     <div class="shell help-intro">
-      <h1>Help &amp; <em>feedback</em></h1>
-      <p>Email us at <a href={`mailto:${site.supportEmail}`}>{site.supportEmail}</a>.</p>
+      <h1>
+        We’re here <em>to help</em>
+      </h1>
+      <p>
+        Questions, ideas, or a word about how you use Zoe: write to us at{" "}
+        <a href={`mailto:${site.supportEmail}`}>{site.supportEmail}</a>.
+      </p>
     </div>
   </section>
   <div class="shell help-content">
@@ -37,19 +75,45 @@ const questions = [
         );
       })}
     </ul>
-    <section class="help-section" aria-labelledby="faq-title">
-      <h2 id="faq-title">Common questions</h2>
-      {questions.map(({ question, answer }) => (
-        <details>
-          <summary>{question}</summary>
-          <p>{answer}</p>
-        </details>
-      ))}
-    </section>
     <section class="help-section contribution" aria-labelledby="support-title">
-      <h2 id="support-title">Support Zoe Bible</h2>
-      <p>If Zoe is part of your reading routine, an optional contribution helps support its development.</p>
-      <a class="button secondary" href={site.supportUrl}>Buy me a soda</a>
+      <h2 id="support-title">Help Zoe grow</h2>
+      <p>
+        Know someone who’d like to spend more time in the Word?{" "}
+        <a href="/get/?c=support-page">Send them Zoe</a>. If you’d also like to
+        support its development, an optional gift is always appreciated.
+      </p>
+      <a class="button" href={site.supportUrl}>
+        Buy me a soda
+      </a>
     </section>
+    <Faq
+      title="Common questions"
+      items={questions.map(({ question, answer }) => [question, answer])}
+    />
   </div>
 </SiteLayout>
+
+<style>
+  .contribution {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fffdf9;
+    text-align: center;
+  }
+  .contribution p {
+    color: #fffdf9;
+    font-size: 1.15rem;
+    max-width: 36rem;
+    margin-inline: auto;
+  }
+  .contribution .button {
+    background: #fffdf9;
+    color: var(--accent);
+  }
+  .contribution .button:hover {
+    background: #f6eee2;
+  }
+  .contribution a:focus-visible {
+    outline-color: #fffdf9;
+  }
+</style>

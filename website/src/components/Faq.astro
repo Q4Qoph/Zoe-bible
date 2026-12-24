@@ -1,0 +1,77 @@
+---
+interface Props {
+  title: string;
+  items: string[][];
+}
+const { title, items } = Astro.props;
+---
+
+<section class="faq" aria-labelledby="faq-title">
+  <h2 id="faq-title">{title}</h2>
+  {items.map(([question, answer]) => (
+    <details>
+      <summary>{question}</summary>
+      <p>{answer}</p>
+    </details>
+  ))}
+  <slot />
+</section>
+
+<style>
+  .faq {
+    max-width: 46rem;
+    margin: 3rem auto 0;
+  }
+  h2 {
+    font-size: clamp(1.85rem, 4vw, 2.75rem);
+    text-align: center;
+    margin-bottom: 1.5rem;
+  }
+  details {
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    background: var(--surface);
+    margin-bottom: 0.75rem;
+    overflow: hidden;
+  }
+  details[open] {
+    border-color: var(--accent);
+  }
+  summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 3.5rem;
+    padding: 0.9rem 1.25rem;
+    font-weight: 650;
+    cursor: pointer;
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary::after {
+    content: "";
+    flex: none;
+    width: 0.55rem;
+    height: 0.55rem;
+    border: solid var(--accent);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+  details[open] summary::after {
+    transform: rotate(225deg);
+  }
+  summary:hover {
+    background: #a43e220d;
+  }
+  summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -4px;
+  }
+  p {
+    margin: 0;
+    padding: 0 1.25rem 1.1rem;
+  }
+</style>

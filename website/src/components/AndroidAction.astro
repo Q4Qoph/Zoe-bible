@@ -1,11 +1,51 @@
 ---
-import { site } from "../site";
+import QRCode from "qrcode"; // npm i qrcode && npm i -D @types/qrcode
+import { playUrl } from "../play";
+
+interface Props {
+  campaign?: string;
+  qr?: boolean;
+}
+const { campaign = "home", qr = false } = Astro.props;
+const code = qr
+  ? await QRCode.toString(playUrl(`${campaign}_qr`), { type: "svg", margin: 2 })
+  : "";
 ---
-{site.android.isPublic ? (
-  <a class="button" href={site.android.url}>Get it on Google Play</a>
-) : (
-  <>
-    <a class="button" href="#features">Explore features</a>
-    <p class="availability">Currently in closed testing on Android</p>
-  </>
-)}
+
+<div>
+  <a class="button" href={playUrl(campaign)}>
+    Get it on Google Play
+  </a>
+  {qr && (
+    <div class="qr">
+      <div class="qr-code" set:html={code} />
+      <p>On a computer? Scan with your Android phone.</p>
+    </div>
+  )}
+</div>
+
+<style>
+  .qr {
+    display: none;
+  }
+  .button {
+    justify-content: center;
+  }
+  @media (max-width: 45rem) {
+    .button {
+      display: flex;
+    }
+  }
+  @media (hover: hover) and (min-width: 800px) {
+    .qr {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      margin-top: 1.5rem;
+    }
+    .qr-code {
+      width: 112px;
+      flex: none;
+    }
+  }
+</style>

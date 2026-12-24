@@ -1,0 +1,29 @@
+---
+import { playUrl } from "../play";
+
+const image = new URL("/images/alpine.jpg", Astro.site ?? Astro.url).href;
+const description = "A free offline Bible app for Android, with no ads.";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Get Zoe Bible</title>
+    <meta property="og:title" content="Get Zoe Bible" />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={image} />
+  </head>
+  <body>
+    <a href={playUrl("direct")}>Get Zoe Bible on Google Play</a>
+    <script is:inline define:vars={{ template: playUrl("__C__") }}>
+      // /get/?c=church-name is counted as its own campaign
+      const c = (new URLSearchParams(location.search).get("c") || "direct")
+        .replace(/[^\w-]/g, "")
+        .slice(0, 40);
+      location.replace(template.replace("__C__", c));
+    </script>
+  </body>
+</html>
